@@ -66,13 +66,12 @@ $showPhotoHelp=(!$editing||!$canPublish)&&!str_contains($flash??'','photo')&&!st
             <label>Stock initial *<input id="product-stock" type="number" name="stock_initial" value="<?= $escape($value('stock_initial','0')) ?>" min="0" max="4294967295" step="1" required<?= $attributes('stock_initial') ?>><?= $inlineError('stock_initial') ?></label>
         </fieldset>
         <?php require __DIR__.'/product-creation-variants.php'; ?>
-        <?php else: ?>
-        <?php require __DIR__.'/product-sales.php'; ?>
         <?php endif; ?>
         <?php if (!$editing): require __DIR__.'/product-photo-preparation.php'; endif; ?>
         <button class="btn btn-primary" type="submit" data-product-submit><?= $editing?'Enregistrer les modifications':($value('statut','actif')==='actif'?'Publier le produit':'Créer le brouillon') ?></button>
         <?php if (!$editing): ?><input type="hidden" name="creation_end" value="v1"><?php endif; ?>
     </form>
+    <?php if ($editing): require __DIR__.'/product-sales.php'; endif; ?>
     <?php if ($editing&&isset($versions)): require __DIR__.'/product-options.php'; endif; ?>
     <?php if ($editing): $photos=$photos??[]; ?>
     <section class="admin-product-photos" id="product-photos" aria-labelledby="product-photos-title">

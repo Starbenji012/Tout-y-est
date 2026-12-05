@@ -187,7 +187,10 @@ try {
     $multiple=$build($db)->form($multipleId);
     $assert($multiple['salesSummary']===['count'=>3,'activeCount'=>2,'stock'=>11,'priceLabel'=>'$10.00 – $20.00'],'Fourchette et stock des seules variantes actives');
     $html=$render($multiple,[],[]);
-    $assert(str_contains($html,'<details class="ui-disclosure" id="product-sales-details" data-sales-disclosure>')&&!str_contains($html,'id="product-sales-details" open'),'Détails fermés par défaut');
+    $assert(preg_match_all('/<details\b[^>]*\bid="product-sales-details"[^>]*>/u',$html,$salesDetails)===1,'Un seul détail commercial');
+    $salesTag=$salesDetails[0][0];
+    $assert(preg_match('/\bclass="[^"]*\bui-disclosure\b[^"]*"/u',$salesTag)===1&&str_contains($salesTag,'data-sales-disclosure'),'Composant et repère des détails commerciaux conservés');
+    $assert(preg_match('/\sopen(?:\s|=|>)/u',$salesTag)!==1,'Détails fermés par défaut');
     foreach(['Voir plus','Voir moins','Noir / Petit','TEST-UX-A','Inactive','Stock total des variantes actives'] as $label)$assert(str_contains($html,$label),'Information de vente : '.$label);
     $db->exec("UPDATE variante_produit SET prix_reference=10 WHERE id_produit=$multipleId AND statut='active'");
     $assert($build($db)->form($multipleId)['salesSummary']['priceLabel']==='$10.00','Prix unique sans fausse fourchette');

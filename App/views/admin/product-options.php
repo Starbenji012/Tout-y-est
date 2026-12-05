@@ -10,7 +10,9 @@ $skuRequest=is_string($draft['sku_request']??null)?$draft['sku_request']:bin2hex
 $versionToken=static function()use($escape,$csrfToken,$product,$skuRequest):void { ?><input type="hidden" name="sku_request" value="<?= $escape($skuRequest) ?>"><input type="hidden" name="_token" value="<?= $escape($csrfToken) ?>"><input type="hidden" name="id_produit" value="<?= (int)$product['id_produit'] ?>"><?php };
 ?>
 <section class="admin-product-options" id="product-options" aria-labelledby="product-options-title" data-version-editor>
-    <h2 id="product-options-title">Options et variantes</h2>
+    <details class="ui-disclosure admin-product-disclosure" data-product-disclosure<?= $draft!==[]?' open':'' ?><?= $draft!==[]&&$formError!==null?' data-disclosure-errors':'' ?>>
+    <summary class="admin-product-disclosure__heading"><h2 id="product-options-title">Options et nouvelles versions</h2><span class="btn btn-secondary"><span class="ui-disclosure__more">Voir plus</span><span class="ui-disclosure__less">Voir moins</span></span>
+    <p class="admin-product-options__overview"><?= count($versions['definitions']) ?> option<?= count($versions['definitions'])===1?'':'s' ?><?php foreach($versions['definitions'] as $definition): ?> · <?= $escape($definition['nom']) ?> (<?= count($definition['valeurs']) ?> valeurs)<?php endforeach; ?> · <?= count(array_filter($versions['candidates']??[],static fn(array $candidate):bool=>!$candidate['existing'])) ?> nouvelles versions disponibles</p></summary>
     <?php if ($draft!==[]&&$formError!==null): ?><p class="admin-product-form__error" role="alert"><?= $escape($formError) ?></p><?php endif; ?>
     <?php if (!$versions['available']): ?>
         <p>Ce produit conserve son fonctionnement actuel. La gestion des versions n’est pas encore disponible.</p>
@@ -89,4 +91,5 @@ $versionToken=static function()use($escape,$csrfToken,$product,$skuRequest):void
         <?php endif; ?>
     <?php endif; ?>
     <p class="admin-product-options__pending" data-version-pending role="status" hidden>Enregistrement en cours… Merci de patienter.</p>
+    </details>
 </section>

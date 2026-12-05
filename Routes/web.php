@@ -52,6 +52,7 @@ return [
     '/admin/produit' => [$adminProductController,'edit'],
     '/admin/produits/enregistrer' => [$adminProductController,'save'],
     '/admin/produits/versions' => [$adminProductController,'manageVersions'],
+    '/admin/produits/variante' => [$adminProductController,'saveVariant'],
     '/admin/produits/photo' => [$adminProductController,'uploadPhoto'],
     '/admin/produits/photos/preparer' => [$adminProductController,'prepareCreationPhoto'],
     '/admin/produits/photos/apercu' => [$adminProductController,'previewCreationPhoto'],

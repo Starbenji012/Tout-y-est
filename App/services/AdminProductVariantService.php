@@ -16,11 +16,13 @@ final class AdminProductVariantService
 {
     private readonly ProductVariantWriter $writer;
     private readonly SkuService $skus;
+    private readonly MoneyService $money;
 
     public function __construct(private readonly PDO $database, private readonly AdminAccessService $access, MoneyService $money)
     {
         $this->writer = new ProductVariantWriter($database,$access,$money);
         $this->skus = new SkuService($database);
+        $this->money = $money;
     }
 
     /**
@@ -127,6 +129,41 @@ final class AdminProductVariantService
     public function saveVariants(int $productId, array $variants, ?array $commonPrice = null, ?string $request = null): array
     {
         return $this->transaction($productId, fn(): array => $this->writer->persist($productId,$variants,$commonPrice,$this->writer->lockedVariants($productId),false),['save',$request,[$variants,$commonPrice]]);
+    }
+
+    /** One existing variant only; identity and option associations are never written. */
+    public function updateCommercial(int $productId, int $variantId, array $input, string $request): array
+    {
+        $this->authorize();
+        $this->fields($input,['prix','devise','stock','statut','expected_price','expected_currency','expected_stock','expected_status']);
+        $errors=[];$values=[];
+        $capture=static function(string $field,callable $validate)use(&$errors,&$values):void {
+            try {$values[$field]=$validate();}
+            catch(ProductFormValidationException $e){$errors+=$e->errors;}
+            catch(DomainException $e){$errors[$field]=$e->getMessage();}
+        };
+        $text=static function(string $field)use($input):string {
+            if(!isset($input[$field])||!is_string($input[$field]))throw new ProductFormValidationException($field,'Vérifiez ce champ.');
+            return $input[$field];
+        };
+        $validator=new ProductVariantInput($this->money);
+        $capture('price',fn()=>$validator->price($text('prix'),$text('devise')));
+        $capture('expected_price',fn()=>$validator->price($text('expected_price'),'USD'));
+        foreach(['stock','expected_stock'] as $field)$capture($field,fn()=>$this->integer($text($field),0,4294967295));
+        foreach(['statut','expected_status'] as $field)$capture($field,static function()use($text,$field):string {
+            $status=$text($field);
+            $allowed=$field==='statut'?['actif','inactif']:['actif','active','inactif','inactive'];
+            if(!in_array($status,$allowed,true))throw new ProductFormValidationException($field,'Choisissez Actif ou Inactif.');
+            return in_array($status,['actif','active'],true)?'actif':'inactif';
+        });
+        $capture('expected_currency',static function()use($text):string {
+            $currency=$text('expected_currency');
+            if(!in_array($currency,['','USD'],true))throw new ProductFormValidationException('expected_currency','Rechargez les informations de vente.');
+            return $currency;
+        });
+        if($errors!==[])throw new ProductFormValidationException($errors);
+        if($variantId<1)throw new DomainException('Variante introuvable.',404);
+        return $this->transaction($productId,fn():array=>$this->writer->updateCommercialLocked($productId,$variantId,$values),['commercial:'.$variantId,$request,$input]);
     }
 
     public function addValue(int $productId, int $optionId, string $label, int $position = 0, bool $limitCandidates = false): int

@@ -70,15 +70,20 @@ require $root.'/App/views/admin/product-form.php';
         assert.equal(await disclosure.evaluate(el => el.open), false);
         assert.equal(await page.locator('table').count(), 1, 'Un seul exemplaire des détails');
         assert.equal(await page.locator('table').isVisible(), false);
+        assert.equal(await page.locator('.admin-product-sales__preview').isVisible(),true);
+        const options=page.locator('#product-options > details');
+        assert.equal(await page.locator('#product-options').count(),1);
+        assert.equal(await options.evaluate(el=>el.open),false);
         assert.ok((await page.locator('.admin-product-sales__summary').innerText()).includes('11 unités'));
-        await page.getByRole('button', {name: /Voir plus/}).click();
+        await summary.click();
         assert.equal(await disclosure.evaluate(el => el.open), true);
+        assert.equal(await page.locator('.admin-product-sales__preview').isVisible(),false);
         assert.ok((await summary.innerText()).includes('Voir moins'));
         assert.equal(await page.locator('tbody tr').count(), scenario === 'large' ? 100 : 3);
         await summary.focus(); await page.keyboard.press('Space');
         assert.equal(await disclosure.evaluate(el => el.open), false);
         await page.keyboard.press('Enter'); assert.equal(await disclosure.evaluate(el => el.open), true);
-        assert.equal(await page.locator('.admin-product-sales__variants').evaluate(el => el.clientHeight <= 514), true, 'Hauteur bornée des grandes listes');
+        assert.equal(await page.locator('.admin-product-sales__variants').evaluate(el => ['auto','scroll'].includes(getComputedStyle(el).overflowY)), false, 'Pas de défilement imbriqué');
         const region = disclosure.locator('[role="region"]');
         await region.focus();
         await page.keyboard.press('Escape');
@@ -96,6 +101,12 @@ require $root.'/App/views/admin/product-form.php';
         await page.locator('#product-name').click();
         assert.equal(await disclosure.evaluate(el => el.open), false, 'Le clic extérieur ferme les détails');
         assert.equal(await page.locator('#product-name').evaluate(el => el === document.activeElement), true, 'Le focus extérieur est préservé');
+        await options.locator('summary').click();
+        const optionName=options.locator('[name=label]').first();
+        const saved=await optionName.inputValue();await optionName.fill('Saisie conservée');
+        await page.locator('#product-name').click();assert.equal(await options.evaluate(el=>el.open),true);
+        await optionName.focus();await page.keyboard.press('Escape');assert.equal(await options.evaluate(el=>el.open),true);
+        await optionName.fill(saved);await page.keyboard.press('Escape');assert.equal(await options.evaluate(el=>el.open),false);
       } else {
         assert.equal(await page.locator('#product-sales-details').count(), 0);
         if (scenario === 'simple') assert.ok((await page.locator('.admin-product-sales').innerText()).includes('TYE-P000001'));
@@ -108,7 +119,8 @@ require $root.'/App/views/admin/product-form.php';
       checks++; await page.close();
     }
     // Sans JS : changement de mode par CSS et détails natifs utilisables au clavier.
-    const page = await browser.newPage({viewport: {width: 375, height: 1000}, javaScriptEnabled: false});
+    for (const width of [375, 768, 1440]) {
+    const page = await browser.newPage({viewport: {width, height: 1000}, javaScriptEnabled: false});
     const load = async scenario => {
       const html = execFileSync('php', ['-r', php, root, scenario], {encoding: 'utf8'});
       // addStyleTag attend son événement JS de chargement : injecter les styles dans
@@ -119,9 +131,14 @@ require $root.'/App/views/admin/product-form.php';
     await load('create-empty-manual');
     await page.locator('[value=auto]').check(); assert.equal(await page.locator('#product-sku').isVisible(), false);
     await page.locator('[value=manual]').check(); assert.equal(await page.locator('#product-sku').isVisible(), true);
-    await load('multiple'); await page.locator('summary').click(); assert.equal(await page.locator('table').isVisible(), true);
-    await page.locator('summary').press('Enter'); assert.equal(await page.locator('table').isVisible(), false);
+    await load('multiple'); await page.locator('#product-sales-details > summary').click(); assert.equal(await page.locator('table').isVisible(), true);
+    await page.locator('#product-sales-details > summary').press('Enter'); assert.equal(await page.locator('table').isVisible(), false);
+    assert.equal(await page.locator('#product-options').count(), 1);
+    await page.locator('#product-options summary').click();
+    assert.equal(await page.locator('#product-options details').evaluate(el=>el.open), true);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth), false);
     await page.close();
+    }
     console.log(`ADMIN_PRODUCT_PRESENTATION_UI_OK (${checks} rendus à 375/768/1440, modes SKU/erreurs, détails/clavier, 100 variantes, sans JS). Captures : ${screenshots}`);
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

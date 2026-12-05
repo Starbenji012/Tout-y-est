@@ -92,7 +92,9 @@ try {
 assert.ok(view.includes('Nouvelles combinaisons disponibles'));
 const salesView = fs.readFileSync(path.join(root, 'App/views/admin/product-sales.php'), 'utf8');
 assert.ok(!view.includes('<table'), 'Les informations de vente ne sont pas dupliquées dans les options');
-assert.ok(salesView.includes('ui-table ui-table--stacked') && salesView.includes('consultation uniquement') && salesView.includes('data-label="Référence SKU"'));
+assert.ok(salesView.includes('ui-table ui-table--stacked') && salesView.includes('Versions enregistrées') && salesView.includes('data-label="Référence SKU"'));
+assert.ok(salesView.includes('>Modifier</a>') && salesView.includes('&amp;variante='), 'Individual edit link, never a bulk action');
+assert.ok(!salesView.includes('name="sku"') && !salesView.includes('name="cle_combinaison"'), 'Variant identity remains read-only');
 assert.ok(view.includes('data-selected-count') && view.includes('Ex. Couleur, Taille, Matière'));
 assert.ok(view.includes('<noscript>') && view.includes('value="choose-mode"') && view.includes('name="_token"'));
 assert.ok(view.includes('value="preview"') && view.includes('value="configure"'));

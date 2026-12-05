@@ -120,6 +120,40 @@ final class ProductController extends Controller
     public function create(): void {$this->formPage(null);}
     public function edit(): void {$this->formPage($this->request->queryInteger('id'));}
 
+    public function saveVariant(): void
+    {
+        header('Cache-Control: no-store');$input=$this->request->postParameters();
+        $id=filter_var($input['id_produit']??null,FILTER_VALIDATE_INT);
+        $variantId=filter_var($input['id_variante']??null,FILTER_VALIDATE_INT);
+        try {
+            if(!$this->versions)throw new DomainException('Gestion des variantes indisponible.',503);
+            $this->versions->authorize();
+            if(!$this->request->isPost())throw new DomainException('Méthode non autorisée.',405);
+            if(!CsrfMiddleware::isValid($input['_token']??null))throw new DomainException('Session expirée. Rechargez la page.',419);
+            if(!$id||$id<1||!$variantId||$variantId<1)throw new DomainException('Variante introuvable.',404);
+            $commercial=array_diff_key($input,array_flip(['_token','id_produit','id_variante','variant_request']));
+            if(!is_string($input['variant_request']??null)||!preg_match('/^[a-f0-9]{32}$/D',$input['variant_request']))throw new ProductFormValidationException('variant_request','Rechargez le formulaire avant de réessayer.');
+            $result=$this->versions->updateCommercial($id,$variantId,$commercial,$input['variant_request']);
+            Session::set('_admin_product_flash',['id'=>$id,'message'=>$result['changed']?'Informations de vente enregistrées.':'Aucune modification à enregistrer.']);
+            Response::redirect('/admin/produit?id='.$id.'#product-sales-details');
+        }catch(DomainException $error){
+            $status=$error->getCode();
+            if($id&&$id>0&&$variantId&&$variantId>0&&in_array($status,[409,422,503],true)) {
+                // A validation error is a new editable intention. A conflict must
+                // instead be resolved by explicitly reloading, never by rebasing.
+                if($status===422)$input['variant_request']=bin2hex(random_bytes(16));
+                $this->formPage($id,[],null,$status,[],[],['id'=>$variantId,'old'=>$input,'message'=>$error->getMessage(),'errors'=>$error instanceof ProductFormValidationException?$error->errors:[],'conflict'=>$status===409]);
+            }elseif($status===419){
+                http_response_code(419);
+                $this->render('admin/product-form-error',['title'=>'Produits | Tout y est','adminPage'=>'products','formError'=>$error->getMessage()],'admin');
+            }else $this->formFailure($status,$error->getMessage());
+        }catch(Throwable $error){
+            error_log('Édition commerciale variante : '.get_class($error));
+            if($id&&$id>0&&$variantId&&$variantId>0)$this->formPage($id,[],null,503,[],[],['id'=>$variantId,'old'=>$input,'message'=>'Enregistrement impossible pour le moment. Réessayez sans modifier votre demande.','errors'=>[],'conflict'=>false]);
+            else $this->formFailure(503,'Enregistrement impossible pour le moment.');
+        }
+    }
+
     public function managePhoto(): void
     {
         header('Cache-Control: no-store');
@@ -237,7 +271,7 @@ final class ProductController extends Controller
         }
     }
 
-    private function formPage(?int $id,array $old=[],?string $error=null,int $status=200,array $fieldErrors=[],array $versionsDraft=[]): void
+    private function formPage(?int $id,array $old=[],?string $error=null,int $status=200,array $fieldErrors=[],array $versionsDraft=[],array $commercialDraft=[]): void
     {
         header('Cache-Control: no-store');
         try {
@@ -274,6 +308,12 @@ final class ProductController extends Controller
             }
             $data['versions']=$id!==null&&$this->versions?$this->versions->form($id):null;
             $data['versionsDraft']=$versionsDraft;
+            $data['commercialDraft']=$commercialDraft;
+            if($id!==null&&$commercialDraft===[]) {
+                $selected=$this->request->queryInteger('variante');
+                if($selected>0)$data['commercialDraft']=['id'=>$selected];
+            }
+            if(isset($data['commercialDraft']['id'])&&!in_array((int)$data['commercialDraft']['id'],array_map('intval',array_column($data['variants'],'id_variante')),true))throw new DomainException('Variante introuvable pour ce produit.',404);
             $data['photos']=$id!==null&&$this->images?$this->images->gallery($id):[];
             $flash=Session::get('_admin_product_flash');Session::remove('_admin_product_flash');
             http_response_code($status);

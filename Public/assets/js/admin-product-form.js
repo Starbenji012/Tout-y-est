@@ -1,24 +1,42 @@
 // Le formulaire reste un POST classique, sans conversion monétaire dans le navigateur.
 (() => {
-  document.querySelectorAll('[data-sales-disclosure]').forEach(details => {
+  document.querySelectorAll('[data-commercial-form]').forEach(commercial => {
+    let busy = false;
+    commercial.querySelectorAll('[data-select-control]').forEach(select => {
+      const control = window.SelectControl?.enhance(select);
+      select.addEventListener('invalid', event => {
+        if (!control || !select.hidden) return;
+        event.preventDefault();
+        document.getElementById(select.id + '-trigger')?.focus();
+      });
+    });
+    commercial.addEventListener('submit', event => {
+      if (event.defaultPrevented) return;
+      if (busy) { event.preventDefault(); return; }
+      busy = true; commercial.setAttribute('aria-busy', 'true');
+      commercial.querySelector('[data-commercial-pending]').hidden = false;
+    });
+    window.addEventListener('pageshow', () => {
+      busy = false; commercial.removeAttribute('aria-busy');
+      commercial.querySelector('[data-commercial-pending]').hidden = true;
+    });
+  });
+  const disclosures = [...document.querySelectorAll('[data-product-disclosure]')];
+  disclosures.forEach(details => {
     const summary = details.querySelector('summary');
     const region = details.querySelector('[role="region"]');
+    const snapshot = () => JSON.stringify([...details.querySelectorAll('input,select,textarea')].filter(el => !['hidden','submit','button'].includes(el.type)).map(el => [el.name,el.value,el.checked]));
+    const initial = snapshot();
+    const protectedDraft = () => details.hasAttribute('data-disclosure-errors') || snapshot() !== initial;
+    details.canAutoClose = () => !protectedDraft();
     const syncDisclosure = () => {
       summary.setAttribute('aria-expanded', String(details.open));
-      region.setAttribute('aria-hidden', String(!details.open));
+      region?.setAttribute('aria-hidden', String(!details.open));
     };
     details.addEventListener('toggle', syncDisclosure);
-    // Un clic dans la liste (ou sa barre de défilement) conserve son ouverture.
-    document.addEventListener('click', event => {
-      if (details.open && !details.contains(event.target)) {
-        const restoreFocus = details.contains(document.activeElement);
-        details.open = false;
-        syncDisclosure();
-        if (restoreFocus) summary.focus({preventScroll: true});
-      }
-    });
+    // Une saisie ou une erreur interdit toute fermeture automatique.
     details.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || event.defaultPrevented || !details.open) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || !details.open || protectedDraft()) return;
       event.preventDefault();
       details.open = false;
       syncDisclosure();
@@ -26,6 +44,17 @@
     });
     window.addEventListener('pageshow', syncDisclosure);
     syncDisclosure();
+  });
+  document.addEventListener('click', event => {
+    disclosures.forEach(details => {
+      if (details.open && !details.contains(event.target) && details.canAutoClose()) {
+        const restoreFocus = details.contains(document.activeElement);
+        details.open = false;
+        details.querySelector('summary').setAttribute('aria-expanded', 'false');
+        details.querySelector('[role="region"]')?.setAttribute('aria-hidden', 'true');
+        if (restoreFocus) details.querySelector('summary').focus({preventScroll:true});
+      }
+    });
   });
   document.querySelectorAll('[data-gallery-actions]').forEach(galleryForm => {
     let pending = false;

@@ -225,6 +225,35 @@ final class ProductVariantWriter
         return (int)$this->database->lastInsertId();
     }
 
+    /** Only changed commercial columns; identity and associations are untouched. */
+    public function updateCommercialLocked(int $productId,int $variantId,array $values): array
+    {
+        $this->requireTransaction($productId);
+        $row=$this->rows('SELECT * FROM variante_produit WHERE id_produit=? AND id_variante=? FOR UPDATE',[$productId,$variantId])[0]??null;
+        if($row===null)throw new DomainException('Cette variante n’appartient pas à ce produit.',404);
+        $changes=[];$params=[];
+        $conflict=static function():never {throw new DomainException('Cette variante a changé depuis l’ouverture du formulaire. Aucune modification enregistrée. Rechargez avant de réessayer.',409);};
+        if($values['price']!==$values['expected_price']||$values['expected_currency']!=='USD') {
+            if($row['prix_reference']!==$values['expected_price']||($row['devise_reference']??'')!==$values['expected_currency'])$conflict();
+            if($row['prix_reference']!==$values['price']){$changes[]='prix_reference=?';$params[]=$values['price'];}
+            if($row['devise_reference']!=='USD')$changes[]="devise_reference='USD'";
+        }
+        if($values['stock']!==$values['expected_stock']) {
+            if((int)$row['stock']!==$values['expected_stock'])$conflict();
+            $pending=(int)$this->rows("SELECT COALESCE(SUM(l.quantite),0) AS quantity FROM ligne_commande l JOIN commande c ON c.id_commande=l.id_commande WHERE l.id_variante=? AND c.stock_restitue_at IS NULL AND c.statut IN ('en_attente_paiement','confirmee','en_preparation')",[$variantId])[0]['quantity'];
+            if($values['stock']+$pending>4294967295)throw new ProductFormValidationException('stock','Ce stock ne laisse pas la place nécessaire aux restitutions des commandes engagées.');
+            $changes[]='stock=?';$params[]=$values['stock'];
+        }
+        if($values['statut']!==$values['expected_status']) {
+            $current=in_array($row['statut'],['actif','active'],true)?'actif':$row['statut'];
+            if($current==='inactive')$current='inactif';
+            if($current!==$values['expected_status'])$conflict();
+            $changes[]='statut=?';$params[]=$values['statut'];
+        }
+        if($changes!==[])$this->execute('UPDATE variante_produit SET '.implode(',',$changes).' WHERE id_produit=? AND id_variante=?',array_merge($params,[$productId,$variantId]));
+        return ['id'=>$variantId,'changed'=>$changes!==[]];
+    }
+
     public function combination(array $options, array $values): array
     {
         $normalized = [];

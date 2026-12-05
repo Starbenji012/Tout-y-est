@@ -19,7 +19,8 @@ let serverLog = '';
 const results = [], errors = [];
 const smoke = process.argv.includes('--smoke');
 // Reproduce the reported boundary without changing the normal full matrix.
-const focused = process.argv.includes('--case=100-768-native');
+const focused = process.argv.includes('--case=100-768-native') || process.argv.includes('--case=100-375-js');
+const focusedJs = process.argv.includes('--case=100-375-js');
 console.log('ISOLATED_AUDIT_ROOT ' + temp);
 // Copie immuable des sources ; aucun upload ne vise Public/uploads du projet.
 for (const directory of ['App', 'Config', 'Routes', 'Public', 'vendor']) {
@@ -38,10 +39,14 @@ fs.mkdirSync(path.join(root, 'Storage'), {recursive:true});
     server = spawn(php, ['-S', `127.0.0.1:${port}`, '-t', 'Public', 'Tests/Fixtures/ProductPhotoHttpRouter.php'], {cwd:root, env:{...process.env, DB_DATABASE:name, TYE_PHOTO_TEST_SESSION:temp}, windowsHide:true, stdio:['ignore','ignore','pipe']});
     server.stderr.on('data', data => { serverLog = (serverLog + data.toString()).slice(-16000); });
     browser = await chromium.launch({channel:'chrome', headless:true});
-    for (const javaScriptEnabled of focused ? [false] : [true, false]) {
+    for (const javaScriptEnabled of focused ? [focusedJs] : [true, false]) {
       const context = await browser.newContext({javaScriptEnabled});
-      for (const width of focused ? [768] : [375, 768, 1440]) for (const n of focused ? [100] : smoke ? [4] : [4, 12, 30, 100]) {
+      for (const width of focused ? [focusedJs ? 375 : 768] : [375, 768, 1440]) for (const n of focused ? [100] : smoke ? [4] : [4, 12, 30, 100]) {
         const page = await context.newPage({viewport:{width,height:900}});
+        const events=[];
+        page.on('request', request=>{if(request.method()==='POST')events.push({event:'request',url:request.url(),at:Date.now()});});
+        page.on('response', response=>{if(response.request().method()==='POST')events.push({event:'response',status:response.status(),at:Date.now()});});
+        page.on('requestfailed', request=>events.push({event:'requestfailed',failure:request.failure(),at:Date.now()}));
         await page.setViewportSize({width,height:900});
         page.on('pageerror', e => errors.push(e.message));
         const start = Date.now();
@@ -108,12 +113,13 @@ fs.mkdirSync(path.join(root, 'Storage'), {recursive:true});
         const screenshot = `variants-${n}-${width}-${javaScriptEnabled?'js':'native'}.png`;
         await page.screenshot({path:path.join(temp,screenshot),fullPage:true});
         const submissionStart = Date.now();
+        console.log('SUBMISSION_START '+JSON.stringify({n,width,javaScriptEnabled,at:submissionStart}));
         // Attach both rejection handlers immediately: a response timeout must reach
         // catch/finally even while click() is still waiting for navigation.
         const [response] = await Promise.all([
           page.waitForResponse(r => r.url() === origin + '/admin/produits/enregistrer' && r.request().method()==='POST'),
-          page.locator('[data-product-submit]').click(),
-        ]);
+          page.locator('[data-product-submit]').click().catch(error=>{console.error('CLICK_FAILURE '+error.message);throw error;}),
+        ]).catch(error=>{console.error('SUBMISSION_EVENTS '+JSON.stringify(events));throw error;});
         assert.equal(response.status(),303,response.status()===303?'Création réussie':await response.text());
         await page.waitForURL(/\/admin\/produit\?id=/);
         const record={n,width,javaScriptEnabled,secondsAutomation:(Date.now()-start)/1000,submissionMs:Date.now()-submissionStart,explicitClicks:n+6,fieldsFilled:2*n+5,measurementNote:'Normal JS path; focus/scroll and extra diagnostic actions excluded from click count',layout,screenshot,created:true};
