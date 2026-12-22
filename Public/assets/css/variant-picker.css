@@ -1,0 +1,49 @@
+.variant-picker {
+  display: grid;
+  width: 100%;
+  gap: var(--spacing-sm);
+}
+
+.variant-picker__options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--spacing-sm);
+}
+
+.variant-picker__field {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+
+.variant-picker__field legend {
+  margin-bottom: var(--spacing-xs);
+  color: var(--color-heading);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.variant-picker__field select {
+  width: 100%;
+  min-height: var(--control-height);
+  border: var(--border);
+  border-radius: var(--radius-field);
+  padding-inline: var(--spacing-sm);
+  background-color: var(--brand-gray-100);
+  color: var(--color-anthracite);
+}
+
+.variant-picker__field select:focus-visible {
+  border-color: var(--color-gold);
+  box-shadow: 0 0 0 var(--space-1) var(--color-focus-ring);
+  outline: 0;
+}
+
+.variant-picker__sku {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.variant-picker__sku[hidden] {
+  display: none;
+}

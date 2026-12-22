@@ -10,6 +10,8 @@ if (!isset($relatedProducts) || !is_array($relatedProducts)) {
 }
 
 $productName = (string) $product['name'];
+$productIsVariable = !empty($product['hasOptions']);
+$productVariantId = $productIsVariable ? '' : (int) ($product['variantId'] ?? $product['id']);
 $productStock = (int) ($product['stock'] ?? 0);
 $productGallery = $product['gallery'] ?? [['src' => $product['image'], 'alt' => $product['alt']]];
 $productMainIndex = array_search($product['image'], array_column($productGallery, 'src'), true);
@@ -23,7 +25,7 @@ $productCharacteristics = $product['characteristics'] ?? [];
             <?php $button = ['label' => 'Retour à la boutique', 'variant' => 'ghost', 'href' => '/boutique', 'icon' => 'arrow-left', 'iconPosition' => 'start']; ?>
             <?php require dirname(__DIR__) . '/components/button.php'; ?>
         </div>
-        <div class="product-detail__layout" data-product-card data-product-id="<?= (int) $product['id'] ?>" data-product-variant-id="<?= (int) ($product['variantId'] ?? $product['id']) ?>">
+        <div class="product-detail__layout" data-product-card data-product-id="<?= (int) $product['id'] ?>" data-product-variant-id="<?= $productVariantId ?>"<?= $productIsVariable ? ' data-variant-picker' : '' ?>>
             <div class="product-detail__media" data-motion="side">
                 <div class="product-detail__image-container">
                     <img data-gallery-main src="<?= htmlspecialchars((string) $productGallery[$productMainIndex]['src'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" alt="<?= htmlspecialchars((string) $productGallery[$productMainIndex]['alt'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" width="<?= (int) $product['width'] ?>" height="<?= (int) $product['height'] ?>" fetchpriority="high">
@@ -48,18 +50,24 @@ $productCharacteristics = $product['characteristics'] ?? [];
                 <h1 class="product-detail__title" id="product-title"><?= htmlspecialchars($productName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></h1>
                 <p class="product-detail__description"><?= htmlspecialchars((string) $product['description'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></p>
                 <div class="product-detail__price-container">
-                    <strong><?= htmlspecialchars((string) $product['price'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></strong>
-                    <?php if (!empty($product['oldPrice'])): ?><del><?= htmlspecialchars((string) $product['oldPrice'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></del><?php endif; ?>
+                    <strong data-variant-price><?= htmlspecialchars((string) $product['price'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></strong>
+                    <?php if (!empty($product['oldPrice'])): ?><del data-variant-old-price><?= htmlspecialchars((string) $product['oldPrice'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></del><?php endif; ?>
                 </div>
-                <p class="product-detail__availability<?= $productStock === 0 ? ' is-unavailable' : '' ?>"><i data-lucide="<?= $productStock > 0 ? 'circle-check' : 'circle-x' ?>" aria-hidden="true"></i><?= $productStock > 0 ? 'Disponible' : 'Rupture de stock' ?></p>
+                <?php if ($productIsVariable): ?>
+                    <?php $variantPicker = $product['variantPicker'] ?? []; require dirname(__DIR__) . '/components/variant-picker.php'; ?>
+                <?php endif; ?>
+                <p class="product-detail__availability<?= $productStock === 0 && !$productIsVariable ? ' is-unavailable' : '' ?>" data-variant-availability role="status" aria-live="polite">
+                    <i data-lucide="<?= $productIsVariable || $productStock > 0 ? 'circle-check' : 'circle-x' ?>" aria-hidden="true"></i>
+                    <?= $productIsVariable ? 'Sélectionnez les options pour voir la disponibilité.' : ($productStock > 0 ? 'Disponible' : 'Rupture de stock') ?>
+                </p>
 
                 <div class="product-detail__purchase-container">
                     <div class="quantity-control" role="group" aria-label="Quantité">
                         <button type="button" aria-label="Diminuer la quantité" data-quantity-change="-1"><i data-lucide="minus" aria-hidden="true"></i></button>
-                        <input type="number" value="1" min="1" max="<?= max(1, $productStock) ?>" aria-label="Quantité du produit" data-quantity-input>
+                        <input type="number" value="1" min="1" max="<?= $productIsVariable ? 99 : max(1, $productStock) ?>" aria-label="Quantité du produit" data-quantity-input>
                         <button type="button" aria-label="Augmenter la quantité" data-quantity-change="1"><i data-lucide="plus" aria-hidden="true"></i></button>
                     </div>
-                    <?php $button = ['label' => 'Ajouter au panier', 'variant' => 'primary', 'icon' => 'shopping-cart', 'iconPosition' => 'start', 'attributes' => ['data-product-action' => 'cart', 'data-product-name' => $productName, 'disabled' => $productStock === 0]]; require dirname(__DIR__) . '/components/button.php'; ?>
+                    <?php $button = ['label' => 'Ajouter au panier', 'variant' => 'primary', 'icon' => 'shopping-cart', 'iconPosition' => 'start', 'attributes' => ['data-product-action' => 'cart', 'data-product-name' => $productName, 'disabled' => $productIsVariable || $productStock === 0]]; require dirname(__DIR__) . '/components/button.php'; ?>
                     <button class="btn btn-outline" type="button" data-product-action="favorite" aria-pressed="false"><i data-lucide="heart" aria-hidden="true"></i>Favoris</button>
                 </div>
 
@@ -130,4 +138,4 @@ $productCharacteristics = $product['characteristics'] ?? [];
     ?>
 <?php endif; ?>
 
-<?php unset($product, $relatedProducts, $productName, $productStock, $productGallery, $productCharacteristics, $imageIndex, $image, $characteristic, $badge, $button, $productSection); ?>
+<?php unset($product, $relatedProducts, $productName, $productIsVariable, $productVariantId, $variantPicker, $productStock, $productGallery, $productCharacteristics, $imageIndex, $image, $characteristic, $badge, $button, $productSection); ?>

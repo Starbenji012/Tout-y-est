@@ -86,9 +86,9 @@ final class OrderService
         $lines = [];
         foreach ($rawLines as $raw) {
             $variant = $this->variants->lock((int) $raw['id_variante']);
-            if ($variant !== null && ($variant['options_pending_selection'] ?? false)) throw new DomainException('Les versions de cet article ne sont pas encore disponibles à l’achat. Retirez-le du panier.');
+            if ($variant !== null && empty($variant['options_valid'])) throw new DomainException('La combinaison de cet article n’est plus valide. Corrigez votre panier.');
             $quantity = (int) $raw['quantite'];
-            if ($variant === null || !CatalogVisibility::isActive($variant['statut']) || !CatalogVisibility::isActive($variant['produit_statut']) || !CatalogVisibility::isActive($variant['categorie_statut'])) throw new DomainException('Un article n’est plus disponible. Corrigez votre panier.');
+            if ($variant === null || !CatalogVisibility::isActive((string) $variant['statut']) || !CatalogVisibility::isActive((string) $variant['produit_statut']) || !CatalogVisibility::isActive((string) $variant['categorie_statut'])) throw new DomainException('Un article n’est plus disponible. Corrigez votre panier.');
             if ($quantity < 1 || $quantity > 99 || $quantity > (int) $variant['stock']) throw new DomainException('Stock insuffisant ou quantité invalide. Corrigez votre panier.');
             if ($variant['devise_reference'] !== 'USD') throw new DomainException('Un article possède une devise non définie.');
             $base = $this->money->minor($variant['prix_reference']);

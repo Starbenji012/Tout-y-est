@@ -1,4 +1,8 @@
-<?php $escape = static fn (mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
+<?php
+// Fourni par checkout/index.php ou explicitement par CheckoutController::renderPartial().
+/** @var array{items: array, subtotal: string, total: string} $cart */
+$escape = static fn (mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+?>
 <h2 id="checkout-summary-title">Votre sélection</h2>
 <ul class="checkout-products">
     <?php foreach ($cart['items'] as $item): ?>
@@ -10,7 +14,10 @@
                 <?php else: ?><span class="checkout-product__placeholder" role="img" aria-label="Image du produit non disponible"><i data-lucide="image-off" aria-hidden="true"></i><small aria-hidden="true">Sans image</small></span><?php endif; ?>
             </div>
             <div class="checkout-product__information"><strong><?= $escape($item['product']['name']) ?></strong>
-                <small>Variante : <?= $escape($item['product']['sku'] ?? $item['product']['variantId']) ?></small>
+                <small>SKU : <?= $escape($item['product']['sku'] ?? $item['product']['variantId']) ?></small>
+                <?php foreach (($item['product']['variantOptions'] ?? []) as $option): ?>
+                    <small><?= $escape($option['name']) ?> : <?= $escape($option['value']) ?></small>
+                <?php endforeach; ?>
                 <small>Quantité : <?= (int) $item['quantity'] ?></small>
                 <span><?= $escape($item['product']['price']) ?> / unité</span>
             </div>

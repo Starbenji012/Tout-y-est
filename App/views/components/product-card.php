@@ -10,11 +10,13 @@ $productCardAnimationDelay = (int) ($productCardAnimationDelay ?? 0);
 $productCardContext = (string) ($productCardContext ?? '');
 
 $productId = (string) ($product['id'] ?? '');
+$productIsVariable = !empty($product['hasOptions']);
+$productVariantId = $productIsVariable ? '' : (int) ($product['variantId'] ?? $productId);
 $productName = (string) ($product['name'] ?? 'Produit');
 $productUrl = (string) ($product['url'] ?? '/boutique');
 ?>
 
-<article class="product-card" data-product-card data-product-id="<?= htmlspecialchars($productId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-product-variant-id="<?= (int) ($product['variantId'] ?? $productId) ?>" data-motion="card" data-motion-delay="<?= (int) ($productCardAnimationDelay ?? 0) ?>">
+<article class="product-card" data-product-card data-product-id="<?= htmlspecialchars($productId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-product-variant-id="<?= $productVariantId ?>" data-motion="card" data-motion-delay="<?= (int) ($productCardAnimationDelay ?? 0) ?>">
     <div class="product-card__media">
         <a class="product-card__image-link" href="<?= htmlspecialchars($productUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" aria-label="Voir <?= htmlspecialchars($productName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
             <img
@@ -61,12 +63,16 @@ $productUrl = (string) ($product['url'] ?? '/boutique');
 
         <?php
         $button = [
-            'label' => 'Ajouter au panier',
+            'label' => $productIsVariable ? 'Choisir les options' : 'Ajouter au panier',
             'variant' => 'primary',
-            'icon' => 'shopping-cart',
+            'icon' => $productIsVariable ? 'list-filter' : 'shopping-cart',
             'iconPosition' => 'start',
             'class' => 'product-card__add',
-            'attributes' => ['data-product-action' => 'cart', 'data-product-name' => $productName, 'disabled' => (int) ($product['stock'] ?? 0) === 0],
+            'attributes' => [
+                'data-product-action' => $productIsVariable ? 'quick-view' : 'cart',
+                'data-product-name' => $productName,
+                'disabled' => !$productIsVariable && (int) ($product['stock'] ?? 0) === 0,
+            ],
         ];
         require __DIR__ . '/button.php';
         ?>

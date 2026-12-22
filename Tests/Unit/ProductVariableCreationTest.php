@@ -38,6 +38,20 @@ try {
     $assert($rows[0]['prix_reference']==='20.00'&&$rows[0]['devise_reference']==='USD'&&(int)$rows[0]['stock']===0&&$rows[0]['statut']==='actif','CDF, zero stock and active status');
     $assert($rows[1]['sku']==='VARIANT-TEST'&&(int)$rows[1]['stock']===5&&$rows[1]['statut']==='inactif','Manual SKU, independent stock/status');
     $assert($writer->save($input)===$result,'Identical replay');
+    $privateCartService=new App\Services\CartService(new App\Services\ProductService(new App\Models\Product($db)));
+    $privateVariantId=(int)$rows[0]['id_variante'];
+    $assertPrivateCart=static function()use($privateCartService,$privateVariantId,$rows,$assert):void {
+        $cart=$privateCartService->buildCart($privateVariantId.':1');$product=$cart['items'][0]['product'];
+        $assert(count($cart['items'])===1&&!$cart['canCheckout']&&!$cart['items'][0]['available']
+            &&$product['variantId']===$privateVariantId&&$product['id']===0&&$product['name']==='Article indisponible'
+            &&$product['sku']===''&&$product['price']==='Prix indisponible'&&$product['variantOptions']===[]
+            &&!str_contains(json_encode($cart),'TEST Variable')&&!str_contains(json_encode($cart),$rows[0]['sku']),
+            'Panier invité : ligne retirable sans divulguer nom, prix, SKU, options ou fiche non publique');
+    };
+    $assertPrivateCart();
+    $db->exec("UPDATE produit SET statut='archive' WHERE id_produit=$id");$assertPrivateCart();
+    $db->exec("UPDATE produit SET statut='actif' WHERE id_produit=$id;UPDATE categorie SET statut='inactif' WHERE id_categorie=1");$assertPrivateCart();
+    $db->exec("UPDATE produit SET statut='brouillon' WHERE id_produit=$id;UPDATE categorie SET statut='actif' WHERE id_categorie=1");
     $counts=$db->query('SELECT (SELECT COUNT(*) FROM produit),(SELECT COUNT(*) FROM variante_produit),(SELECT COUNT(*) FROM option_produit)')->fetch(PDO::FETCH_NUM);
     $bad=$input;unset($bad['creation_end']);$reject(fn()=>$writer->save($bad));
     $bad=$input;unset($bad['creation_variants'][$tokens[2]]['stock']);$reject(fn()=>$writer->save($bad));
@@ -60,7 +74,11 @@ try {
     // Atomic photo/publication failure, durable SKU reservations, retry with same intent.
     $source=$files.'/source.png';$im=imagecreatetruecolor(40,40);imagepng($im,$source);unset($im);
     $batch=bin2hex(random_bytes(16));$ticket=$photos->prepare($batch,bin2hex(random_bytes(16)),$source);
-    $publish=$make([['nom'=>'Edition','valeurs'=>"A\nB"]]);foreach($publish['creation_variants'] as &$row){$row['selected']='1';$row['prix']='5';}unset($row);
+    $publish=$make([['nom'=>'Couleur','valeurs'=>"Noir\nBlanc"],['nom'=>'Taille','valeurs'=>"S\nM"]]);
+    $publishTokens=array_keys($publish['creation_variants']);
+    $publish['creation_variants'][$publishTokens[0]]=array_replace($publish['creation_variants'][$publishTokens[0]],['selected'=>'1','prix'=>'5','stock'=>'3']);
+    $publish['creation_variants'][$publishTokens[1]]=array_replace($publish['creation_variants'][$publishTokens[1]],['selected'=>'1','prix'=>'7','stock'=>'4','statut'=>'inactif']);
+    $publish['creation_variants'][$publishTokens[3]]=array_replace($publish['creation_variants'][$publishTokens[3]],['selected'=>'1','prix'=>'8','stock'=>'0']);
     $publish+=['photo_batch'=>$batch,'photo_ids'=>[$ticket],'primary_photo'=>$ticket];$publish['statut']='actif';
     $before=(int)$db->query('SELECT COUNT(*) FROM produit')->fetchColumn();
     $db->exec("CREATE TRIGGER variable_creation_failure BEFORE UPDATE ON produit FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TEST rollback'");
@@ -68,7 +86,22 @@ try {
     $assert((int)$db->query('SELECT COUNT(*) FROM produit')->fetchColumn()===$before&&count($photos->listing($batch))===1,'Full rollback and reusable photo');
     $db->exec('DROP TRIGGER variable_creation_failure');
     $published=$writer->save($publish);$assert($writer->save($publish)===$published,'Replay after photo consumption');
-    $assert((new App\Models\Product($db))->findById($published['id'])===null,'Active variable product remains publicly hidden');
+    $model=new App\Models\Product($db);$catalogService=new App\Services\ProductService($model);
+    $catalogProduct=$catalogService->findProduct($published['id']);
+    $assert($catalogProduct!==null&&$catalogProduct['hasOptions']&&$catalogProduct['pricesDiffer']&&$catalogProduct['price']==='À partir de $5.00','Active variable product and starting price are public');
+    $picker=$catalogService->getVariantPickerData($catalogProduct);
+    $assert(count($picker['options'])===2&&count($picker['variants'])===3&&$picker['pricesDiffer'],'Picker exposes only the three registered combinations from a four-combination matrix');
+    $assert(array_column($picker['variants'],'status')===['available','inactive','out-of-stock'],'Picker distinguishes available, inactive and exhausted combinations');
+    $priced=$catalogService->searchCatalog(['price_max'=>'5']);
+    $assert($priced['count']===1&&$catalogService->searchCatalog(['price_max'=>'4'])['count']===0,'Variable price filter uses the displayed starting price');
+    $publishedVariantIds=array_map('intval',$db->query("SELECT id_variante FROM variante_produit WHERE id_produit=".(int)$published['id']." ORDER BY id_variante")->fetchAll(PDO::FETCH_COLUMN));
+    [$availableVariantId,$inactiveVariantId,$oosVariantId]=$publishedVariantIds;
+    $assert($model->findByVariantIds([$availableVariantId])!==[]&&$model->findByVariantIds([$inactiveVariantId])===[],'Only an active valid variant is independently available to public cart actions');
+    $guestCart=(new App\Services\CartService($catalogService))->buildCart($oosVariantId.':2,'.$inactiveVariantId.':1');
+    $assert(count($guestCart['items'])===2&&!$guestCart['items'][0]['available']&&!$guestCart['items'][1]['available']&&!$guestCart['canCheckout']
+        &&array_column($guestCart['storedItems'],'variantId')===[$oosVariantId,$inactiveVariantId]
+        &&$guestCart['items'][0]['product']['variantOptions']!==[]&&$guestCart['items'][1]['product']['variantOptions']!==[],
+        'Guest cart retains exact inactive and out-of-stock variants with their options');
     $assert((int)$db->query('SELECT COUNT(*) FROM image_produit WHERE id_produit='.$published['id'])->fetchColumn()===1,'Shared product photo only');
     // Two independent connections submit the same automatic-only intent.
     $concurrent=$make([['nom'=>'Test','valeurs'=>"X\nY"]]);foreach($concurrent['creation_variants'] as &$row){$row['selected']='1';$row['prix']='2';}unset($row);

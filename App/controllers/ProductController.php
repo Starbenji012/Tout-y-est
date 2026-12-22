@@ -128,6 +128,7 @@ final class ProductController extends Controller
             return;
         }
 
+        $product['variantPicker'] = $this->productService->getVariantPickerData($product);
         Response::json([
             'html' => $this->renderPartial('components/quick-view', [
                 'product' => $product,

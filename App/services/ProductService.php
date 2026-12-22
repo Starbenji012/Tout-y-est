@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\Product;
+use App\Models\{CatalogVisibility, Product};
 
 require_once __DIR__ . '/MoneyService.php';
 
@@ -324,7 +324,7 @@ final class ProductService
 
         if ($this->usesDatabase()) {
             $products = array_map(
-                fn (array $product): array => $this->mapDatabaseProduct($product),
+                fn (array $product): array => $this->mapDatabaseProduct($product, false),
                 $this->productModel->findByVariantIds($variantIds),
             );
         } else {
@@ -340,6 +340,129 @@ final class ProductService
             static fn (int $variantId): ?array => $productsByVariantId[$variantId] ?? null,
             $variantIds,
         )));
+    }
+
+    /** Recharge les lignes exactes du panier sans masquer celles devenues indisponibles. */
+    public function findCartProductsByVariantIds(array $variantIds): array
+    {
+        $variantIds = array_values(array_unique(array_slice(array_filter(
+            array_map(static fn (mixed $variantId): int => (int) $variantId, $variantIds),
+            static fn (int $variantId): bool => $variantId > 0,
+        ), 0, 40)));
+        if ($variantIds === []) {
+            return [];
+        }
+        if (!$this->usesDatabase() || $this->productModel === null) {
+            return $this->findProductsByVariantIds($variantIds);
+        }
+
+        $products = array_map(function (array $product): array {
+            if (!CatalogVisibility::isActive((string) $product['product_status'])
+                || !CatalogVisibility::isActive((string) $product['category_status'])) {
+                // Un ID de panier invité n'autorise pas à lire une fiche non publique.
+                // Cette ligne explicite reste retirable, mais n'entre jamais dans les totaux.
+                return ['id' => 0, 'variantId' => (int) $product['id_variante'],
+                    'name' => 'Article indisponible', 'sku' => '', 'price' => 'Prix indisponible',
+                    'priceMinor' => 0, 'currencyReference' => MoneyService::REFERENCE,
+                    'stock' => 0, 'variantStatus' => 'inactif', 'variantCombinationValid' => false,
+                    'image' => '/assets/images/branding/logo-square.png',
+                    'alt' => 'Article indisponible', 'url' => '/boutique'];
+            }
+            return $this->mapDatabaseProduct($product, false);
+        }, $this->productModel->findCartProductsByVariantIds($variantIds));
+        $optionsByVariant = [];
+        foreach ($this->productModel->variantOptionsForIds($variantIds) as $option) {
+            $optionsByVariant[(int) $option['id_variante']][] = [
+                'name' => (string) $option['nom'],
+                'value' => (string) $option['libelle'],
+            ];
+        }
+
+        foreach ($products as &$product) {
+            $product['variantOptions'] = $product['id'] > 0
+                ? ($optionsByVariant[(int) $product['variantId']] ?? []) : [];
+        }
+        unset($product);
+
+        $productsByVariantId = [];
+        foreach ($products as $product) {
+            $productsByVariantId[(int) $product['variantId']] = $product;
+        }
+
+        return array_values(array_filter(array_map(
+            static fn (int $variantId): ?array => $productsByVariantId[$variantId] ?? null,
+            $variantIds,
+        )));
+    }
+
+    /** Données des options et combinaisons enregistrées pour le sélecteur partagé. */
+    public function getVariantPickerData(array $product): array
+    {
+        $productId = (int) ($product['id'] ?? 0);
+        if (empty($product['hasOptions']) || !$this->usesDatabase() || $this->productModel === null) {
+            return ['options' => [], 'variants' => [], 'pricesDiffer' => false];
+        }
+
+        $source = $this->productModel->variantPickerData($productId);
+        $options = $source['options'];
+        $optionIds = array_map(static fn (array $option): int => (int) $option['id'], $options);
+        $valueLabels = [];
+        foreach ($options as $option) {
+            foreach ($option['values'] as $value) {
+                $valueLabels[(int) $option['id']][(int) $value['id']] = (string) $value['label'];
+            }
+        }
+
+        $discountRate = (string) ($product['promotionRate'] ?? '0');
+        $variants = [];
+        $eligiblePrices = [];
+        foreach ($source['variants'] as $variant) {
+            if (!CatalogVisibility::hasValidCombination($optionIds, $variant['selection'], $variant['key'])) {
+                continue;
+            }
+            foreach ($variant['selection'] as $optionId => $valueId) {
+                if (!isset($valueLabels[(int) $optionId][(int) $valueId])) {
+                    continue 2;
+                }
+            }
+
+            $active = CatalogVisibility::isActive((string) $variant['status']);
+            $currencyValid = $variant['currency'] === MoneyService::REFERENCE;
+            $price = null;
+            $oldPrice = null;
+            $priceMinor = null;
+            if ($currencyValid) {
+                $baseMinor = $this->money->minor((string) $variant['price']);
+                $priceMinor = $this->money->discounted($baseMinor, $discountRate);
+                $price = $this->money->format($priceMinor);
+                $oldPrice = (float) $discountRate > 0 ? $this->money->format($baseMinor) : null;
+                if ($active) {
+                    $eligiblePrices[] = $priceMinor;
+                }
+            }
+
+            $status = !$active
+                ? 'inactive'
+                : (!$currencyValid ? 'price-unavailable' : ((int) $variant['stock'] < 1 ? 'out-of-stock' : 'available'));
+            $variants[] = [
+                'id' => (int) $variant['id'],
+                'selection' => $variant['selection'],
+                'sku' => (string) $variant['sku'],
+                'price' => $price,
+                'oldPrice' => $oldPrice,
+                'stock' => (int) $variant['stock'],
+                'status' => $status,
+            ];
+        }
+
+        $minimum = $eligiblePrices === [] ? null : min($eligiblePrices);
+        $maximum = $eligiblePrices === [] ? null : max($eligiblePrices);
+
+        return [
+            'options' => $options,
+            'variants' => $variants,
+            'pricesDiffer' => $minimum !== null && $minimum !== $maximum,
+        ];
     }
 
     /** Sélectionne des produits proches sans inclure le produit consulté. */
@@ -372,6 +495,7 @@ final class ProductService
         }
 
         $product['characteristics'] = $this->usesDatabase() ? [] : $this->productCharacteristics($product);
+        $product['variantPicker'] = $this->getVariantPickerData($product);
 
         return $product;
     }
@@ -499,11 +623,20 @@ final class ProductService
     }
 
     /** Convertit une ligne SQL vers le format unique compris par les composants. */
-    private function mapDatabaseProduct(array $product): array
+    private function mapDatabaseProduct(array $product, bool $catalogListing = true): array
     {
-        $baseMinor = $this->money->minor((string) $product['prix_reference']);
+        $hasOptions = (bool) ($product['has_options'] ?? false);
+        $baseAmount = $catalogListing && $hasOptions
+            ? (string) ($product['variant_min_price'] ?? $product['prix_reference'])
+            : (string) $product['prix_reference'];
+        $maximumAmount = $catalogListing && $hasOptions
+            ? (string) ($product['variant_max_price'] ?? $baseAmount)
+            : $baseAmount;
+        $baseMinor = $this->money->minor($baseAmount);
+        $maximumMinor = $this->money->minor($maximumAmount);
         $percent = (string) ($product['reduction'] ?? '0');
         $currentMinor = $this->money->discounted($baseMinor, $percent);
+        $maximumCurrentMinor = $this->money->discounted($maximumMinor, $percent);
         $discount = (float) $percent;
         $currency = $product['devise_reference'] ?? null;
         $stock = (int) ($product['stock'] ?? 0);
@@ -513,6 +646,13 @@ final class ProductService
         return [
             'id' => (int) $product['id_produit'],
             'variantId' => (int) $product['id_variante'],
+            'hasOptions' => $hasOptions,
+            'pricesDiffer' => $hasOptions && $currentMinor !== $maximumCurrentMinor,
+            'promotionRate' => $percent,
+            'productStatus' => (string) ($product['product_status'] ?? 'actif'),
+            'categoryStatus' => (string) ($product['category_status'] ?? 'actif'),
+            'variantStatus' => (string) ($product['variant_status'] ?? 'actif'),
+            'variantCombinationValid' => (bool) ($product['variant_combination_valid'] ?? true),
             'sku' => (string) $product['sku'],
             'name' => (string) $product['nom'],
             'description' => trim((string) $product['description']) !== ''
@@ -521,12 +661,16 @@ final class ProductService
             'searchTerms' => (string) ($product['search_attributes'] ?? ''),
             'category' => (string) $product['categorie'],
             'categorySlug' => (string) $product['categorie_slug'],
-            'price' => $this->money->format($currentMinor, $currency),
+            'price' => ($catalogListing && $hasOptions && $currentMinor !== $maximumCurrentMinor ? 'À partir de ' : '')
+                . $this->money->format($currentMinor, $currency),
             'priceMinor' => $currentMinor,
             'priceAmount' => $this->money->decimal($currentMinor),
             'currencyReference' => $currency,
             'priceValue' => (float) $this->money->decimal($currentMinor),
-            'oldPrice' => $discount > 0 ? $this->money->format($baseMinor, $currency) : null,
+            'oldPrice' => $discount > 0
+                ? (($catalogListing && $hasOptions && $currentMinor !== $maximumCurrentMinor) ? 'À partir de ' : '')
+                    . $this->money->format($baseMinor, $currency)
+                : null,
             'discount' => $discount > 0 ? (int) round($discount) : null,
             'stock' => $stock,
             'image' => $image,

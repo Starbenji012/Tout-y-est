@@ -72,7 +72,7 @@ try {
 
     // Rendu client de l'étape 2, sans consulter/modifier une commande réelle.
     $order = ['statut'=>'en_attente_paiement','reservation_remaining_seconds'=>1740,'numero_commande'=>'TYE-TEST','sous_total'=>'40.00','frais_livraison'=>'5.00','totalFormatted'=>'$45.00','cdfFormatted'=>'110 250 FC','taux_usd_cdf'=>'2450.0000'];
-    $lines = [['image'=>'/assets/images/products/watch.jpg','nom_produit_snapshot'=>'TEST produit','sku_snapshot'=>'SKU-INTERNE','description_variante_snapshot'=>'DEV interne','quantite'=>2,'prix_unitaire_applique'=>'20.00','total_ligne'=>'40.00']];
+    $lines = [['image'=>'/assets/images/products/watch.jpg','nom_produit_snapshot'=>'TEST produit','sku_snapshot'=>'TEST-VARIANT-001','description_variante_snapshot'=>'Couleur : Noir / Taille : M','quantite'=>2,'prix_unitaire_applique'=>'20.00','total_ligne'=>'40.00']];
     $delivery = ['prenom_destinataire_snapshot'=>'TEST','nom_destinataire_snapshot'=>'TEST','telephone_snapshot'=>'+243000000000','adresse_snapshot'=>'TEST','commune_snapshot'=>'TEST','nom_zone_snapshot'=>'TEST','repere_snapshot'=>null,'instructions_snapshot'=>null];
     ob_start(); require $root . '/App/views/checkout/payment.php'; $html = (string) ob_get_clean();
     $assert(str_contains($html, '2. Paiement') && str_contains($html, '29:00') && str_contains($html, 'En attente de paiement'), 'Écran actif et durée lisible.');
@@ -81,7 +81,8 @@ try {
     $motionDom = new DOMDocument();
     $previousErrors = libxml_use_internal_errors(true); $motionDom->loadHTML($html, LIBXML_NONET); libxml_clear_errors(); libxml_use_internal_errors($previousErrors);
     $assert((new DOMXPath($motionDom))->query('//*[@data-payment-page]//*[@data-motion="section"]')->length === 4, 'DOM réel Paiement : quatre grands blocs utilisent le mécanisme section de l’accueil.');
-    $assert(!str_contains($html, 'en_attente_paiement') && !str_contains($html, 'SKU-INTERNE') && !str_contains($html, 'heure du serveur'), 'Informations techniques non affichées.');
+    $assert(!str_contains($html, 'en_attente_paiement') && !str_contains($html, 'heure du serveur'), 'Statut interne et heure serveur non affichés.');
+    $assert(str_contains($html, 'SKU : TEST-VARIANT-001') && str_contains($html, 'Options : Couleur : Noir / Taille : M'), 'Référence et options issues des snapshots affichées pour la version commandée.');
     $assert(str_contains($html, 'watch.jpg') && str_contains($html, '110 250 FC') && str_contains($html, '1 USD = 2 450 FC') && !str_contains($html, '2450.0000'), 'Image et montants historiques affichés, taux lisible.');
     foreach (['orange_money.png' => 'Orange Money', 'illicocash.png' => 'Illicocash'] as $asset => $alt) {
         $assert(str_contains($html, '/assets/images/logo/' . $asset) && str_contains($html, 'alt="' . $alt . '"'), 'Logo local accessible : ' . $alt);

@@ -31,19 +31,28 @@ final class Category
             'parent_categorie_id',
         ]);
         $statusCondition = in_array('statut', $columns, true)
-            ? ' WHERE ' . CatalogVisibility::activeSql('c.statut')
+            ? ' WHERE ' . CatalogVisibility::activeSql('category.statut')
             : '';
         $parentSelect = $parentColumn !== null
-            ? 'c.`' . $parentColumn . '` AS parent_id'
+            ? 'category.`' . $parentColumn . '` AS parent_id'
             : 'NULL AS parent_id';
+        $productVisibility = CatalogVisibility::activeSql('p.statut');
+        if (in_array('statut', $columns, true)) {
+            $productVisibility .= ' AND ' . CatalogVisibility::activeSql('product_category.statut');
+        }
+        $productVisibility .= ' AND EXISTS (
+            SELECT 1 FROM variante_produit public_variant
+            WHERE public_variant.id_produit=p.id_produit
+              AND ' . CatalogVisibility::activeSql('public_variant.statut')
+            . ' AND ' . CatalogVisibility::validVariantSql($this->database, 'public_variant', 'p') . ')';
         $statement = $this->database->query(
-            'SELECT c.id_categorie, c.nom, c.slug, ' . $parentSelect . ',
+            'SELECT category.id_categorie, category.nom, category.slug, ' . $parentSelect . ',
                     (SELECT COUNT(*) FROM produit p
-                     WHERE p.id_categorie = c.id_categorie
-                       AND ' . CatalogVisibility::activeSql('p.statut') . '
-                       AND EXISTS (SELECT 1 FROM variante_produit v WHERE v.id_produit=p.id_produit AND ' . CatalogVisibility::activeSql('v.statut') . ')) AS product_count
-             FROM categorie c' . $statusCondition . '
-             ORDER BY c.nom',
+                     INNER JOIN categorie product_category ON product_category.id_categorie=p.id_categorie
+                     WHERE p.id_categorie = category.id_categorie
+                       AND ' . $productVisibility . ') AS product_count
+             FROM categorie category' . $statusCondition . '
+             ORDER BY category.nom',
         );
 
         return $statement->fetchAll();

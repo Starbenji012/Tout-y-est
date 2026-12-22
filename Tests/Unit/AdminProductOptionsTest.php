@@ -70,7 +70,7 @@ try {
     $configure=$base+['action'=>'configure','selected'=>['1:1|2:1','1:2|2:2'],'reuse'=>'1:2|2:2','sku_request'=>bin2hex(random_bytes(16))];
     $http(1,'POST','/admin/produits/versions',$configure,303);
     $current=(new App\Models\ProductVariant($race))->lock(1);
-    $assert($current['options_pending_selection']===true,'Conversion détectée même dans une transaction avec ancienne snapshot SQL');$race->rollBack();
+    $assert($current['options_valid']===true,'Conversion relue et combinaison réutilisée validée malgré une ancienne snapshot SQL');$race->rollBack();
     $configuredRows=$db->query('SELECT * FROM variante_produit ORDER BY id_variante')->fetchAll();
     $http(1,'POST','/admin/produits/versions',$configure,303);
     $assert($db->query('SELECT * FROM variante_produit ORDER BY id_variante')->fetchAll()===$configuredRows,'Rejeu HTTP configuration sans nouvelle variante ni référence');
@@ -80,17 +80,17 @@ try {
     $assert($all[0]['description_variante']==='Lin / Grand','Choix explicite ancienne combinaison');
     $assert($all[1]['statut']==='inactif'&&$all[1]['stock']===0&&$all[1]['prix_reference']==='25.00'&&(bool)preg_match('/^TYE-P[0-9]{6,}$/D',$all[1]['sku']),'Nouvelles versions jamais activées ni stock inventé');
     $catalog=new App\Models\Product($db);
-    $assert($catalog->findById(1)===null&&$catalog->findByVariantIds([1])===[],'Fiche, aperçu et lecture panier bloqués après conversion');
-    $assert($catalog->countCatalog(['priceMin'=>null,'priceMax'=>null])===1&&$catalog->findSuggestionCandidates('TEST')!==[],'Autre simple reste visible');
-    foreach($catalog->findSuggestionCandidates('TEST') as $candidate)$assert((int)$candidate['id_produit']!==1,'Suggestions sans produit à options');
-    $assert($catalog->findByIds([1])===[],'Favoris et lecture par IDs cohérents');
-    // Prix/stock actifs conservés ne sont pas une autorisation d’achat via ancien panier.
-    $variant=(new App\Models\ProductVariant($db))->lock(1);$assert($variant['options_pending_selection']===true,'Garde serveur indépendante des lectures catalogue');
+    $assert($catalog->findById(1)!==null&&count($catalog->findByVariantIds([1]))===1,'Produit converti visible et ancienne variante exacte réutilisable');
+    $assert($catalog->countCatalog(['priceMin'=>null,'priceMax'=>null])===2&&$catalog->findSuggestionCandidates('TEST')!==[],'Produit variable et autre simple restent visibles');
+    $assert(in_array(1,array_column($catalog->findSuggestionCandidates('TEST'),'id_produit')),'Suggestions incluent le produit variable publié');
+    $assert(count($catalog->findByIds([1]))===1,'Favoris et lecture par IDs cohérents');
+    // L'ancienne ligne ne contourne pas les validations obligatoires de livraison.
+    $variant=(new App\Models\ProductVariant($db))->lock(1);$assert($variant['options_valid']===true,'Garde serveur confirme la combinaison exacte');
     $users=new App\Models\User($db);$cartModel=new App\Models\Cart($db);$zones=new App\Models\DeliveryZone($db);$addresses=new App\Models\UserAddress($db);$money=new App\Services\MoneyService(new App\Models\Setting($db));
     $checkout=new App\Services\CheckoutService(new App\Services\CartService(new App\Services\ProductService(new App\Models\Product($db)),$cartModel,$money),new App\Services\AuthService($users),$users,$addresses,$zones,$money);
     $orders=new App\Services\OrderService($db,$users,$cartModel,new App\Models\ProductVariant($db),$zones,$addresses,new App\Models\Order($db),new App\Models\OrderItem($db),new App\Models\Delivery($db),$checkout,$money);
     $reject(fn()=>$orders->create(2,[],bin2hex(random_bytes(32))),0);
-    $assert((int)$db->query('SELECT stock FROM variante_produit WHERE id_variante=1')->fetchColumn()===8&&(int)$db->query('SELECT COUNT(*) FROM commande')->fetchColumn()===1,'Ancien panier ne permet ni achat silencieux ni réservation');
+    $assert((int)$db->query('SELECT stock FROM variante_produit WHERE id_variante=1')->fetchColumn()===8&&(int)$db->query('SELECT COUNT(*) FROM commande')->fetchColumn()===1,'Échec de livraison sans réservation de stock');
     $defs=$service->form(1)['definitions'];$option=(int)$defs[0]['id_option'];$value=(int)$defs[0]['valeurs'][0]['id_valeur'];
     $foreignValue=(int)$defs[1]['valeurs'][0]['id_valeur'];
     $http(1,'POST','/admin/produits/versions',['id_produit'=>'1','action'=>'remove-value','option'=>(string)$option,'value'=>(string)$foreignValue],422);

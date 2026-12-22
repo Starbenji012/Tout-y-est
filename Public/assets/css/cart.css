@@ -146,6 +146,13 @@
   font-size: var(--font-size-sm);
 }
 
+.cart-item__variant {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
 .cart-item__availability {
   display: inline-flex;
   width: fit-content;

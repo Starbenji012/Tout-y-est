@@ -59,6 +59,8 @@ $status = match ($order['statut']) {
                         <?php else: ?><span class="checkout-product__placeholder" role="img" aria-label="Image du produit non disponible"><i data-lucide="image-off" aria-hidden="true"></i><small aria-hidden="true">Sans image</small></span><?php endif; ?>
                     </div>
                     <div class="checkout-product__information"><strong><?= $escape($line['nom_produit_snapshot']) ?></strong>
+                        <small>SKU : <?= $escape($line['sku_snapshot']) ?></small>
+                        <?php if (!empty($line['description_variante_snapshot'])): ?><small>Options : <?= $escape($line['description_variante_snapshot']) ?></small><?php endif; ?>
                         <small>Quantité : <?= (int) $line['quantite'] ?></small>
                         <span>$<?= $escape($line['prix_unitaire_applique']) ?> / unité</span>
                         <strong>$<?= $escape($line['total_ligne']) ?></strong>

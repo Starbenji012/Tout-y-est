@@ -107,9 +107,7 @@
   const confirmCart = async (button, productCard) => {
     const quantity =
       Number(productCard.querySelector("[data-quantity-input]")?.value) || 1;
-    const variantId = Number(
-      productCard.dataset.productVariantId || productCard.dataset.productId,
-    );
+    const variantId = Number(productCard.dataset.productVariantId);
 
     button.disabled = true;
     button.setAttribute("aria-busy", "true");
@@ -117,6 +115,10 @@
     try {
       if (!window.CartStore) {
         throw new Error("Le panier n'est pas disponible pour le moment.");
+      }
+
+      if (!Number.isInteger(variantId) || variantId < 1) {
+        throw new Error("Choisissez toutes les options avant l'ajout au panier.");
       }
 
       await window.CartStore.add(variantId, quantity);
@@ -195,6 +197,7 @@
       }
       const result = await response.json();
       quickViewHost.innerHTML = result.html;
+      window.VariantPicker?.initialize(quickViewHost);
       window.lucide?.createIcons();
       syncFavoriteButtons(quickViewHost);
       const dialog = quickViewHost.querySelector("[data-quick-view-dialog]");

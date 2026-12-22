@@ -12,10 +12,54 @@ require_once __DIR__ . '/CatalogVisibility.php';
 final class Product
 {
     private ?string $publicVisibility = null;
+    private ?bool $optionsSchema = null;
 
     private function publicProductSql(): string
     {
         return $this->publicVisibility ??= CatalogVisibility::publicProductSql($this->database);
+    }
+
+    private function hasOptionsSchema(): bool
+    {
+        return $this->optionsSchema ??= CatalogVisibility::hasOptionsTable($this->database);
+    }
+
+    private function variableProductSql(): string
+    {
+        return $this->hasOptionsSchema()
+            ? 'EXISTS (SELECT 1 FROM option_produit product_option WHERE product_option.id_produit=p.id_produit)'
+            : '1=0';
+    }
+
+    private function eligibleVariantSql(string $alias): string
+    {
+        return CatalogVisibility::activeSql($alias . '.statut')
+            . ' AND ' . CatalogVisibility::validVariantSql($this->database, $alias, 'p');
+    }
+
+    /** Prix public unique : minimum des variantes vendables, prix de référence habituel sinon. */
+    private function catalogBasePriceSql(): string
+    {
+        if (!$this->hasOptionsSchema()) {
+            return 'v.prix_reference';
+        }
+
+        return '(CASE WHEN ' . $this->variableProductSql() . '
+            THEN (SELECT MIN(price_variant.prix_reference)
+                  FROM variante_produit price_variant
+                  WHERE price_variant.id_produit=p.id_produit
+                    AND ' . $this->eligibleVariantSql('price_variant') . ')
+            ELSE v.prix_reference END)';
+    }
+
+    private function promotionRateSql(): string
+    {
+        return "(SELECT MAX(active_promotion.pourcentage)
+            FROM beneficier active_benefit
+            INNER JOIN promotion active_promotion ON active_promotion.id_promotion=active_benefit.id_promotion
+            WHERE active_benefit.id_produit=p.id_produit
+              AND active_promotion.statut NOT IN ('inactif','inactive','brouillon','archive')
+              AND NOW() BETWEEN active_promotion.date_debut AND active_promotion.date_fin)";
     }
     private const ACTIVE_PROMOTION = "pr.statut NOT IN ('inactif', 'inactive', 'brouillon', 'archive') AND NOW() BETWEEN pr.date_debut AND pr.date_fin";
 
@@ -151,13 +195,127 @@ final class Product
         $statement = $this->database->prepare(
             $this->selectSql(false, true)
             . ' WHERE v.id_variante IN (' . implode(', ', $placeholders) . ')'
-            . ' AND ' . CatalogVisibility::activeSql('v.statut')
+            . ' AND ' . $this->eligibleVariantSql('v')
             . ' AND ' . $this->publicProductSql(),
         );
         $this->bindParameters($statement, $parameters);
         $statement->execute();
 
         return $statement->fetchAll();
+    }
+
+    /** Lecture exacte des lignes du panier, y compris si elles sont maintenant indisponibles. */
+    public function findCartProductsByVariantIds(array $variantIds): array
+    {
+        if ($variantIds === []) {
+            return [];
+        }
+
+        $placeholders = [];
+        $parameters = [];
+        foreach (array_values($variantIds) as $index => $variantId) {
+            $key = 'cart_variant_id_' . $index;
+            $placeholders[] = ':' . $key;
+            $parameters[$key] = (int) $variantId;
+        }
+
+        $statement = $this->database->prepare(
+            $this->selectSql(false, true)
+            . ' WHERE v.id_variante IN (' . implode(', ', $placeholders) . ')',
+        );
+        $this->bindParameters($statement, $parameters);
+        $statement->execute();
+
+        return $statement->fetchAll();
+    }
+
+    /** Options et associations exactes réutilisées par le sélecteur client. */
+    public function variantPickerData(int $productId): array
+    {
+        if (!$this->hasOptionsSchema() || $productId < 1) {
+            return ['options' => [], 'variants' => []];
+        }
+
+        $query = $this->database->prepare(
+            'SELECT o.id_option, o.nom, v.id_valeur, v.libelle
+             FROM option_produit o
+             LEFT JOIN valeur_option_produit v ON v.id_option=o.id_option
+             WHERE o.id_produit=?
+             ORDER BY o.position, o.id_option, v.ordre_affichage, v.id_valeur',
+        );
+        $query->execute([$productId]);
+        $options = [];
+        foreach ($query->fetchAll() as $row) {
+            $optionId = (int) $row['id_option'];
+            $options[$optionId] ??= [
+                'id' => $optionId,
+                'name' => (string) $row['nom'],
+                'values' => [],
+            ];
+            if ($row['id_valeur'] !== null) {
+                $options[$optionId]['values'][] = [
+                    'id' => (int) $row['id_valeur'],
+                    'label' => (string) $row['libelle'],
+                ];
+            }
+        }
+
+        $query = $this->database->prepare(
+            'SELECT v.id_variante, v.sku, v.prix_reference, v.devise_reference, v.stock, v.statut,
+                    v.cle_combinaison, vv.id_option, vv.id_valeur
+             FROM variante_produit v
+             LEFT JOIN variante_valeur_option vv
+               ON vv.id_variante=v.id_variante AND vv.id_produit=v.id_produit
+             WHERE v.id_produit=?
+             ORDER BY v.id_variante, vv.id_option',
+        );
+        $query->execute([$productId]);
+        $variants = [];
+        foreach ($query->fetchAll() as $row) {
+            $variantId = (int) $row['id_variante'];
+            $variants[$variantId] ??= [
+                'id' => $variantId,
+                'sku' => (string) $row['sku'],
+                'price' => (string) $row['prix_reference'],
+                'currency' => $row['devise_reference'],
+                'stock' => (int) $row['stock'],
+                'status' => (string) $row['statut'],
+                'key' => $row['cle_combinaison'],
+                'selection' => [],
+            ];
+            if ($row['id_option'] !== null) {
+                $variants[$variantId]['selection'][(int) $row['id_option']] = (int) $row['id_valeur'];
+            }
+        }
+
+        return ['options' => array_values($options), 'variants' => array_values($variants)];
+    }
+
+    /** Libellés actuels des options pour les lignes de panier et le checkout. */
+    public function variantOptionsForIds(array $variantIds): array
+    {
+        if (!$this->hasOptionsSchema() || $variantIds === []) {
+            return [];
+        }
+
+        $variantIds = array_values(array_unique(array_filter(array_map('intval', $variantIds), static fn (int $id): bool => $id > 0)));
+        if ($variantIds === []) {
+            return [];
+        }
+
+        $query = $this->database->prepare(
+            'SELECT vv.id_variante, o.nom, value_option.libelle
+             FROM variante_valeur_option vv
+             INNER JOIN option_produit o
+               ON o.id_option=vv.id_option AND o.id_produit=vv.id_produit
+             INNER JOIN valeur_option_produit value_option
+               ON value_option.id_option=vv.id_option AND value_option.id_valeur=vv.id_valeur
+             WHERE vv.id_variante IN (' . implode(',', array_fill(0, count($variantIds), '?')) . ')
+             ORDER BY vv.id_variante, o.position, o.id_option',
+        );
+        $query->execute($variantIds);
+
+        return $query->fetchAll();
     }
 
     /** Retourne les catégories actives proposées aux filtres publics. */
@@ -187,7 +345,7 @@ final class Product
     private function representativeVariantSql(): string
     {
         return "(SELECT vr.id_variante FROM variante_produit vr
-            WHERE vr.id_produit = p.id_produit AND " . CatalogVisibility::activeSql('vr.statut') . "
+            WHERE vr.id_produit = p.id_produit AND " . $this->eligibleVariantSql('vr') . "
             ORDER BY (vr.stock > 0) DESC, vr.id_variante LIMIT 1)";
     }
 
@@ -203,16 +361,40 @@ final class Product
         $variantJoin = $exactVariant
             ? 'v.id_variante'
             : $this->representativeVariantSql();
+        $hasOptions = $this->hasOptionsSchema()
+            ? 'CASE WHEN ' . $this->variableProductSql() . ' THEN 1 ELSE 0 END'
+            : '0';
+        $combinationKey = $this->hasOptionsSchema() ? 'v.cle_combinaison' : 'NULL';
+        $minimumVariantPrice = $this->hasOptionsSchema()
+            ? '(SELECT MIN(price_variant.prix_reference)
+                FROM variante_produit price_variant
+                WHERE price_variant.id_produit=p.id_produit
+                  AND ' . $this->eligibleVariantSql('price_variant') . ')'
+            : 'v.prix_reference';
+        $maximumVariantPrice = $this->hasOptionsSchema()
+            ? '(SELECT MAX(price_variant.prix_reference)
+                FROM variante_produit price_variant
+                WHERE price_variant.id_produit=p.id_produit
+                  AND ' . $this->eligibleVariantSql('price_variant') . ')'
+            : 'v.prix_reference';
 
         return "SELECT
                     p.id_produit,
                     p.nom,
                     p.slug,
                     p.description,
+                    p.statut AS product_status,
+                    c.statut AS category_status,
                     v.id_variante,
                     v.sku,
                     v.prix_reference,
                     v.devise_reference,
+                    v.statut AS variant_status,
+                    {$combinationKey} AS cle_combinaison,
+                    CASE WHEN " . CatalogVisibility::combinationSql($this->database, 'v', 'p') . " THEN 1 ELSE 0 END AS variant_combination_valid,
+                    {$hasOptions} AS has_options,
+                    {$minimumVariantPrice} AS variant_min_price,
+                    {$maximumVariantPrice} AS variant_max_price,
                     p.date_creation,
                     c.nom AS categorie,
                     c.slug AS categorie_slug,
@@ -258,12 +440,12 @@ final class Product
         }
 
         if ($filters['priceMin'] !== null) {
-            $conditions[] = 'v.prix_reference >= :price_min';
+            $conditions[] = $this->catalogEffectivePriceSql() . ' >= :price_min';
             $parameters['price_min'] = $filters['priceMin'];
         }
 
         if ($filters['priceMax'] !== null) {
-            $conditions[] = 'v.prix_reference <= :price_max';
+            $conditions[] = $this->catalogEffectivePriceSql() . ' <= :price_max';
             $parameters['price_max'] = $filters['priceMax'];
         }
 
@@ -274,9 +456,11 @@ final class Product
         }
 
         if (($filters['availability'] ?? '') === 'in-stock') {
-            $conditions[] = "EXISTS (SELECT 1 FROM variante_produit va WHERE va.id_produit = p.id_produit AND " . CatalogVisibility::activeSql('va.statut') . " AND va.stock > 0)";
+            $conditions[] = 'EXISTS (SELECT 1 FROM variante_produit va WHERE va.id_produit = p.id_produit AND '
+                . $this->eligibleVariantSql('va') . ' AND va.stock > 0)';
         } elseif (($filters['availability'] ?? '') === 'out-of-stock') {
-            $conditions[] = "NOT EXISTS (SELECT 1 FROM variante_produit va WHERE va.id_produit = p.id_produit AND " . CatalogVisibility::activeSql('va.statut') . " AND va.stock > 0)";
+            $conditions[] = 'NOT EXISTS (SELECT 1 FROM variante_produit va WHERE va.id_produit = p.id_produit AND '
+                . $this->eligibleVariantSql('va') . ' AND va.stock > 0)';
         }
 
         return [' WHERE ' . implode(' AND ', $conditions), $parameters];
@@ -297,7 +481,10 @@ final class Product
         }
 
         if (in_array('limited', $statuses, true)) {
-            $conditions[] = 'v.stock BETWEEN 1 AND 5';
+            $conditions[] = 'EXISTS (SELECT 1 FROM variante_produit limited_variant
+                WHERE limited_variant.id_produit=p.id_produit
+                  AND ' . $this->eligibleVariantSql('limited_variant') . '
+                  AND limited_variant.stock BETWEEN 1 AND 5)';
         }
 
         return $conditions;
@@ -307,7 +494,7 @@ final class Product
     private function sortSql(string $sort): string
     {
         // Le prix affiché tient compte de la meilleure promotion active.
-        $effectivePrice = 'v.prix_reference * (1 - (COALESCE(reduction, 0) / 100))';
+        $effectivePrice = $this->catalogBasePriceSql() . ' * (1 - (COALESCE(reduction, 0) / 100))';
 
         return match ($sort) {
             'price-asc' => $effectivePrice . ' ASC, p.nom ASC, p.id_produit DESC',
@@ -315,6 +502,11 @@ final class Product
             'promotion' => 'reduction DESC, p.date_creation DESC, p.id_produit DESC',
             default => 'p.date_creation DESC, p.id_produit DESC',
         };
+    }
+
+    private function catalogEffectivePriceSql(): string
+    {
+        return $this->catalogBasePriceSql() . ' * (1 - (COALESCE(' . $this->promotionRateSql() . ', 0) / 100))';
     }
 
     /** Lie chaque valeur avec le type PDO adapté avant l'exécution. */

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\Cart;
+use App\Models\{Cart, CatalogVisibility};
 
 /** Transforme les articles mémorisés côté client en un panier fiable. */
 final class CartService
@@ -69,15 +69,14 @@ final class CartService
             $combinedItems[$variantId] = min(99, ($combinedItems[$variantId] ?? 0) + $quantity);
         }
 
-        $products = $this->productService->findProductsByVariantIds(array_keys($combinedItems));
+        $products = $this->productService->findCartProductsByVariantIds(array_keys($combinedItems));
         $validQuantities = [];
         foreach ($products as $product) {
             $variantId = (int) ($product['variantId'] ?? 0);
-            $stock = max(0, (int) ($product['stock'] ?? 0));
-            if ($variantId < 1 || $stock < 1 || !isset($combinedItems[$variantId])) {
+            if ($variantId < 1 || !isset($combinedItems[$variantId])) {
                 continue;
             }
-            $validQuantities[$variantId] = min($combinedItems[$variantId], $stock);
+            $validQuantities[$variantId] = $combinedItems[$variantId];
         }
 
         $this->connectedCart->mergeLines($cartId, $validQuantities);
@@ -137,12 +136,11 @@ final class CartService
     /** Recalcule prix, promotions, stock et totaux depuis les variantes actuelles. */
     private function buildFromRequestedItems(array $requestedItems): array
     {
-        $products = $this->productService->findProductsByVariantIds(array_keys($requestedItems));
+        $products = $this->productService->findCartProductsByVariantIds(array_keys($requestedItems));
         $items = [];
         $subtotal = 0;
         $knownCurrency = true;
         $count = 0;
-        $quantityAdjusted = false;
 
         foreach ($products as $product) {
             $variantId = (int) ($product['variantId'] ?? $product['id']);
@@ -150,18 +148,25 @@ final class CartService
                 continue;
             }
             $stock = max(0, (int) ($product['stock'] ?? 0));
-            $quantity = min($requestedItems[$variantId], $stock > 0 ? $stock : 1);
-            $available = $stock > 0;
+            $quantity = $requestedItems[$variantId];
+            $hasDatabaseStatus = isset($product['variantStatus']);
+            $currencyValid = !$hasDatabaseStatus || ($product['currencyReference'] ?? null) === MoneyService::REFERENCE;
+            $variantEligible = CatalogVisibility::isActive((string) ($product['productStatus'] ?? 'actif'))
+                && CatalogVisibility::isActive((string) ($product['categoryStatus'] ?? 'actif'))
+                && CatalogVisibility::isActive((string) ($product['variantStatus'] ?? 'actif'))
+                && ($product['variantCombinationValid'] ?? true);
+            $available = $variantEligible && $currencyValid && $stock > 0 && $quantity <= $stock;
+            $canAdjust = $variantEligible && $currencyValid && $stock > 0;
             $unitPrice = (int) $product['priceMinor'];
             $knownCurrency = $knownCurrency && ($product['currencyReference'] ?? null) === MoneyService::REFERENCE;
-            $availability = $this->availability($stock);
-            $quantityAdjusted = $quantityAdjusted || $quantity !== $requestedItems[$variantId];
+            $availability = $this->availability($stock, $available, $variantEligible, $currencyValid);
             $subtotal += $available ? $unitPrice * $quantity : 0;
             $count += $quantity;
             $items[] = [
                 'product' => $product,
                 'quantity' => $quantity,
                 'available' => $available,
+                'canAdjust' => $canAdjust,
                 'availability' => $availability,
             ];
         }
@@ -186,9 +191,7 @@ final class CartService
                 ],
                 $items,
             ),
-            'notice' => $quantityAdjusted
-                ? 'Certaines quantités ont été ajustées selon le stock disponible.'
-                : null,
+            'notice' => null,
         ];
     }
 
@@ -209,10 +212,23 @@ final class CartService
     }
 
     /** Prépare un message de stock précis uniquement lorsqu'il reste cinq articles ou moins. */
-    private function availability(int $stock): array
+    private function availability(int $stock, bool $available, bool $variantEligible, bool $currencyValid): array
     {
+        if (!$variantEligible) {
+            return ['state' => 'unavailable', 'label' => 'Version indisponible', 'icon' => 'circle-x'];
+        }
+        if (!$currencyValid) {
+            return ['state' => 'unavailable', 'label' => 'Prix indisponible', 'icon' => 'circle-x'];
+        }
+
         if ($stock < 1) {
             return ['state' => 'unavailable', 'label' => 'Rupture de stock', 'icon' => 'circle-x'];
+        }
+
+        if (!$available) {
+            return $stock <= 5
+                ? ['state' => 'limited', 'label' => 'Réduisez à ' . $stock . ' maximum', 'icon' => 'triangle-alert']
+                : ['state' => 'limited', 'label' => 'Stock insuffisant pour cette quantité', 'icon' => 'triangle-alert'];
         }
 
         if ($stock <= 5) {

@@ -40,6 +40,7 @@ $footerContactLinks = $contactEmail !== false
     <link rel="stylesheet" href="/assets/css/utilities.css">
     <link rel="stylesheet" href="/assets/css/header.css">
     <link rel="stylesheet" href="/assets/css/footer.css">
+    <link rel="stylesheet" href="/assets/css/variant-picker.css">
 
     <!-- Bibliothèques CSS -->
     <?php if ($usesSwiper): ?>
@@ -85,6 +86,7 @@ $footerContactLinks = $contactEmail !== false
     <script src="/assets/js/header.js"></script>
     <script src="/assets/js/category-navigation.js"></script>
     <script src="/assets/js/search.js"></script>
+    <script src="/assets/js/variant-picker.js"></script>
     <?php foreach ($pageScripts ?? [] as $script): ?>
         <script src="<?= htmlspecialchars($script, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>"></script>
     <?php endforeach; ?>

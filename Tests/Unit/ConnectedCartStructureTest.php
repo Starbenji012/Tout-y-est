@@ -60,8 +60,9 @@ try {
     if ((int) $itemsByVariant[15]['product']['stock'] !== 2 || (int) $itemsByVariant[15]['quantity'] !== 2) {
         throw new RuntimeException('Stock ou quantité de la variante 15 incorrect.');
     }
-    if ((int) $itemsByVariant[16]['product']['stock'] !== 15 || (int) $itemsByVariant[16]['quantity'] !== 15) {
-        throw new RuntimeException('Stock ou quantité de la variante 16 incorrect.');
+    if ((int) $itemsByVariant[16]['product']['stock'] !== 15 || (int) $itemsByVariant[16]['quantity'] !== 20
+        || $itemsByVariant[16]['available'] || $cart['canCheckout']) {
+        throw new RuntimeException('Une quantité supérieure au stock doit rester visible et bloquer la commande.');
     }
     if ((float) $itemsByVariant[15]['product']['priceValue'] !== 90.0 || (float) $itemsByVariant[16]['product']['priceValue'] !== 180.0) {
         throw new RuntimeException('Promotion ou prix non recalculé.');
@@ -79,8 +80,16 @@ try {
     foreach ($mergedLines as $line) {
         $mergedByVariant[(int) $line['variant_id']] = (int) $line['quantity'];
     }
-    if (($mergedByVariant[15] ?? 0) !== 2 || ($mergedByVariant[16] ?? 0) !== 1 || isset($mergedByVariant[999])) {
+    if (($mergedByVariant[15] ?? 0) !== 6 || ($mergedByVariant[16] ?? 0) !== 1 || isset($mergedByVariant[999])) {
         throw new RuntimeException('Règles de fusion incorrectes.');
+    }
+    $mergedCart = $cartService->buildConnectedCart(43);
+    $mergedItemsByVariant = [];
+    foreach ($mergedCart['items'] as $item) {
+        $mergedItemsByVariant[(int) $item['product']['variantId']] = $item;
+    }
+    if (($mergedItemsByVariant[15]['available'] ?? true) || $mergedCart['canCheckout']) {
+        throw new RuntimeException('Un article fusionné au-delà du stock doit rester visible et bloquer la commande.');
     }
 
     $mutationCartId = $cartModel->findOrCreateForUser(44);

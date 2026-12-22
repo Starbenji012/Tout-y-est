@@ -17,13 +17,27 @@ final class ProductVariant
         $query->execute([$id]);
         $variant = $query->fetch() ?: null;
         if ($variant !== null) {
-            $variant['options_pending_selection'] = false;
+            $optionIds = [];
+            $selection = [];
             if (CatalogVisibility::hasOptionsTable($this->database)) {
-                // Lecture courante après verrou produit, même si une ancienne snapshot SQL existe.
-                $options=$this->database->prepare('SELECT id_option FROM option_produit WHERE id_produit=? LIMIT 1 LOCK IN SHARE MODE');
-                $options->execute([(int)$variant['id_produit']]);
-                $variant['options_pending_selection']=$options->fetchColumn()!==false;
+                $options = $this->database->prepare('SELECT id_option FROM option_produit WHERE id_produit=? ORDER BY id_option LOCK IN SHARE MODE');
+                $options->execute([(int) $variant['id_produit']]);
+                $optionIds = array_map('intval', $options->fetchAll(PDO::FETCH_COLUMN));
+
+                $associations = $this->database->prepare(
+                    'SELECT id_option,id_valeur FROM variante_valeur_option
+                     WHERE id_variante=? AND id_produit=? ORDER BY id_option LOCK IN SHARE MODE',
+                );
+                $associations->execute([$id, (int) $variant['id_produit']]);
+                foreach ($associations->fetchAll() as $association) {
+                    $selection[(int) $association['id_option']] = (int) $association['id_valeur'];
+                }
             }
+            $variant['options_valid'] = CatalogVisibility::hasValidCombination(
+                $optionIds,
+                $selection,
+                $variant['cle_combinaison'] === null ? null : (string) $variant['cle_combinaison'],
+            );
         }
         return $variant;
     }

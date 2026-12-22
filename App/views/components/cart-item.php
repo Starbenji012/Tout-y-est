@@ -7,7 +7,9 @@ $cartItemName = (string) ($cartItemProduct['name'] ?? 'Produit');
 $cartItemQuantity = (int) ($cartItemConfig['quantity'] ?? 1);
 $cartItemStock = max(0, (int) ($cartItemProduct['stock'] ?? 0));
 $cartItemAvailable = (bool) ($cartItemConfig['available'] ?? false);
+$cartItemCanAdjust = (bool) ($cartItemConfig['canAdjust'] ?? $cartItemAvailable);
 $cartItemAvailability = $cartItemConfig['availability'] ?? [];
+$cartItemOptions = $cartItemProduct['variantOptions'] ?? [];
 ?>
 
 <article class="cart-item<?= $cartItemAvailable ? '' : ' is-unavailable' ?>" data-cart-item data-product-id="<?= (int) ($cartItemProduct['id'] ?? 0) ?>" data-product-variant-id="<?= $cartItemId ?>" data-motion="card">
@@ -23,6 +25,12 @@ $cartItemAvailability = $cartItemConfig['availability'] ?? [];
                 <del><?= htmlspecialchars((string) $cartItemProduct['oldPrice'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></del>
             <?php endif; ?>
         </div>
+        <div class="cart-item__variant">
+            <?php if (!empty($cartItemProduct['sku'])): ?><small>SKU : <?= htmlspecialchars((string) $cartItemProduct['sku'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></small><?php endif; ?>
+            <?php foreach ($cartItemOptions as $cartOption): ?>
+                <small><?= htmlspecialchars((string) $cartOption['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?> : <?= htmlspecialchars((string) $cartOption['value'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></small>
+            <?php endforeach; ?>
+        </div>
         <span class="cart-item__availability is-<?= htmlspecialchars((string) ($cartItemAvailability['state'] ?? 'unavailable'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
             <i data-lucide="<?= htmlspecialchars((string) ($cartItemAvailability['icon'] ?? 'circle-x'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" aria-hidden="true"></i>
             <?= htmlspecialchars((string) ($cartItemAvailability['label'] ?? 'Indisponible'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>
@@ -32,9 +40,9 @@ $cartItemAvailability = $cartItemConfig['availability'] ?? [];
     <div class="cart-item__quantity">
         <span class="cart-item__label">Quantité</span>
         <div class="quantity-control" role="group" aria-label="Quantité de <?= htmlspecialchars($cartItemName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
-            <button type="button" aria-label="Diminuer la quantité" data-cart-quantity-change="-1"<?= !$cartItemAvailable || $cartItemQuantity <= 1 ? ' disabled' : '' ?>><i data-lucide="minus" aria-hidden="true"></i></button>
-            <input type="number" min="1" max="<?= max(1, $cartItemStock) ?>" value="<?= $cartItemQuantity ?>" aria-label="Quantité" data-cart-quantity-input<?= $cartItemAvailable ? '' : ' disabled' ?>>
-            <button type="button" aria-label="Augmenter la quantité" data-cart-quantity-change="1"<?= !$cartItemAvailable || $cartItemQuantity >= $cartItemStock ? ' disabled' : '' ?>><i data-lucide="plus" aria-hidden="true"></i></button>
+            <button type="button" aria-label="Diminuer la quantité" data-cart-quantity-change="-1"<?= !$cartItemCanAdjust || $cartItemQuantity <= 1 ? ' disabled' : '' ?>><i data-lucide="minus" aria-hidden="true"></i></button>
+            <input type="number" min="1" max="<?= max(1, $cartItemStock) ?>" value="<?= $cartItemQuantity ?>" aria-label="Quantité" data-cart-quantity-input<?= $cartItemCanAdjust ? '' : ' disabled' ?>>
+            <button type="button" aria-label="Augmenter la quantité" data-cart-quantity-change="1"<?= !$cartItemCanAdjust || $cartItemQuantity >= $cartItemStock ? ' disabled' : '' ?>><i data-lucide="plus" aria-hidden="true"></i></button>
         </div>
     </div>
 
@@ -46,4 +54,4 @@ $cartItemAvailability = $cartItemConfig['availability'] ?? [];
     </div>
 </article>
 
-<?php unset($cartItem, $cartItemConfig, $cartItemProduct, $cartItemId, $cartItemName, $cartItemQuantity, $cartItemStock, $cartItemAvailable, $cartItemAvailability); ?>
+<?php unset($cartItem, $cartItemConfig, $cartItemProduct, $cartItemId, $cartItemName, $cartItemQuantity, $cartItemStock, $cartItemAvailable, $cartItemCanAdjust, $cartItemAvailability, $cartItemOptions, $cartOption); ?>

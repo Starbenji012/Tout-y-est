@@ -5,12 +5,13 @@ const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../../Public/assets/js/cart.js'), 'utf8');
 let maximumStock = 20;
+let variantDetails = 'SKU : TEST-1';
 const piece = (text) => ({innerHTML: text, textContent: text});
 const makeRow = (quantity) => {
   const input = {value: String(quantity), defaultValue: String(quantity), min: '1', max: String(maximumStock), disabled: false};
   const buttons = [{dataset: {cartQuantityChange: '-1'}, disabled: quantity <= 1}, {dataset: {cartQuantityChange: '1'}, disabled: quantity >= maximumStock}];
   const image = {attrs: {src: '/own.jpg', alt: 'Sac'}, getAttribute(key) {return this.attrs[key];}, setAttribute(key, value) {this.attrs[key] = value;}};
-  const parts = {'[data-cart-quantity-input]': input, '.cart-item__title': piece('Sac'), '.cart-item__prices': piece('$25.00'), '.cart-item__availability': piece('En stock'), img: image};
+  const parts = {'[data-cart-quantity-input]': input, '.cart-item__title': piece('Sac'), '.cart-item__prices': piece('$25.00'), '.cart-item__variant': piece(variantDetails), '.cart-item__availability': piece('En stock'), img: image};
   return {dataset: {productVariantId: '1'}, classList: {contains: () => false}, attrs: {}, setAttribute(key, value) {this.attrs[key] = value;}, removeAttribute(key) {delete this.attrs[key];}, querySelector: key => parts[key], querySelectorAll: () => buttons};
 };
 const fragment = (quantity) => {
@@ -37,6 +38,7 @@ const fragment = (quantity) => {
   const original = tree.row, image = original.querySelector('img');
   const click = delta => pageHandlers.click({target: {closest: selector => selector === '[data-cart-item]' ? tree.row : selector === '[data-cart-quantity-change]' ? {dataset: {cartQuantityChange: String(delta)}} : null}});
   assert.equal(renders, 1); assert.equal(motions, 1);
+  variantDetails = 'SKU : TEST-1 / Couleur : Noir';
   let release;gate = new Promise(resolve => {release = resolve;});
   await click(1); await click(1); await click(1); await click(-1); await flush();
   assert.equal(sets, 1, 'Une seule mutation active, clic suivant coalescé');
@@ -49,6 +51,7 @@ const fragment = (quantity) => {
   assert.equal(original.querySelector('[data-cart-quantity-input]').value, '3');
   assert.equal(sets,2,'Deuxième mutation : cible finale uniquement');
   assert.equal(tree.querySelector('.cart-summary').innerHTML, '$75.00');
+  assert.equal(original.querySelector('.cart-item__variant').innerHTML, variantDetails, 'Les informations de version sont synchronisées sans remplacer la ligne');
   assert.match(tree.querySelector('.cart-list__header p').innerHTML, /3/);
   assert.equal(original.querySelector('img'), image, 'Image conservée');
   assert.equal(renders, 1, 'Aucun remplacement global pour une quantité');

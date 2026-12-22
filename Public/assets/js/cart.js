@@ -66,7 +66,7 @@
       }
       const controls = line.querySelectorAll("[data-cart-quantity-change]");
       fresh.querySelectorAll("[data-cart-quantity-change]").forEach((button, i) => { controls[i].disabled = button.disabled; });
-      for (const selector of [".cart-item__title", ".cart-item__prices", ".cart-item__availability"]) {
+      for (const selector of [".cart-item__title", ".cart-item__prices", ".cart-item__variant", ".cart-item__availability"]) {
         const current = line.querySelector(selector), replacement = fresh.querySelector(selector);
         // Les SVG Lucide existants ne sont pas remplacés lorsque le texte est identique.
         if (current.textContent.trim() !== replacement.textContent.trim() || selector !== ".cart-item__availability" && current.innerHTML !== replacement.innerHTML) current.innerHTML = replacement.innerHTML;
