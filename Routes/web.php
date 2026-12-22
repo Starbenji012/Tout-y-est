@@ -41,6 +41,7 @@ $adminOrderController = new \App\Controllers\Admin\OrderController($adminOrderSe
 $adminOrderReadController = new \App\Controllers\Admin\OrderReadController($adminOrderReadService, $request);
 /** @var \App\Services\AdminCourierService|null $adminCourierService */
 $adminCourierController = new \App\Controllers\Admin\CourierController($adminCourierService,$request);
+$adminCategoryController = new \App\Controllers\Admin\CategoryController($adminCategoryService,$request);
 /** @var \App\Services\AdminProductReadService|null $adminProductReadService */
 /** @var \App\Services\AdminProductWriteService|null $adminProductWriteService */
 /** @var \App\Services\AdminProductImageService|null $adminProductImageService */
@@ -67,6 +68,10 @@ return [
     '/admin/livreurs' => [$adminCourierController,'index'],
     '/admin/livreurs/enregistrer' => [$adminCourierController,'save'],
     '/admin/livreurs/disponibilite' => [$adminCourierController,'availability'],
+    '/admin/categories' => [$adminCategoryController,'index'],
+    '/admin/categories/enregistrer' => [$adminCategoryController,'save'],
+    '/admin/categories/desactiver' => [$adminCategoryController,'deactivate'],
+    '/admin/categories/statut' => [$adminCategoryController,'status'],
     '/admin' => [$adminOrderReadController, 'index'],
     '/admin/commandes' => [$adminOrderReadController, 'index'],
     '/admin/commande' => [$adminOrderReadController, 'detail'],

@@ -29,6 +29,7 @@
                 <a href="/admin/produits"<?= ($adminPage ?? '') === 'products' ? ' aria-current="page"' : '' ?>>Produits</a>
                 <a href="/admin/zones-livraison"<?= ($adminPage ?? '') === 'zones' ? ' aria-current="page"' : '' ?>>Zones de livraison</a>
                 <a href="/admin/livreurs"<?= ($adminPage ?? '') === 'couriers' ? ' aria-current="page"' : '' ?>>Livreurs</a>
+                <a href="/admin/categories"<?= ($adminPage ?? '') === 'categories' ? ' aria-current="page"' : '' ?>>Catégories</a>
                 </div>
                 <div class="admin-header__utilities">
                 <a class="admin-header__shop" href="/boutique"><i data-lucide="arrow-up-right" aria-hidden="true"></i>Voir la boutique</a>
