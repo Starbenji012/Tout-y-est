@@ -1,4 +1,4 @@
-<?php $adminUser = \App\Core\Session::get('user'); ?>
+<?php $adminUser = \App\Core\Session::get('user'); $adminCurrentPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: ''; ?>
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -14,25 +14,26 @@
     <?php endforeach; ?>
     <?php foreach ($pageStyles ?? [] as $style): ?><link rel="stylesheet" href="<?= htmlspecialchars($style, ENT_QUOTES, 'UTF-8') ?>"><?php endforeach; ?>
 </head>
-<body class="admin-body">
+<body class="admin-body admin-shell">
     <a class="admin-skip-link" href="#main-content">Aller au contenu</a>
     <header class="admin-header">
-        <div class="container admin-header__inner">
+        <div class="admin-header__inner">
             <div class="admin-header__brand">
                 <?php require dirname(__DIR__) . '/components/brand.php'; ?>
                 <span class="admin-header__label">Administration</span>
             </div>
-            <button class="admin-menu-toggle" type="button" hidden data-admin-menu aria-expanded="false" aria-controls="admin-navigation">Menu</button>
+            <button class="admin-menu-toggle" type="button" hidden data-admin-menu aria-expanded="false" aria-controls="admin-navigation"><i data-lucide="menu" aria-hidden="true"></i><span>Menu</span></button>
             <nav id="admin-navigation" class="admin-header__actions" aria-label="Navigation administration">
                 <div class="admin-header__tabs">
-                <a href="/admin/commandes"<?= ($adminPage ?? '') === 'orders' ? ' aria-current="page"' : '' ?>>Commandes</a>
-                <a href="/admin/produits"<?= ($adminPage ?? '') === 'products' ? ' aria-current="page"' : '' ?>>Produits</a>
-                <a href="/admin/zones-livraison"<?= ($adminPage ?? '') === 'zones' ? ' aria-current="page"' : '' ?>>Zones de livraison</a>
-                <a href="/admin/livreurs"<?= ($adminPage ?? '') === 'couriers' ? ' aria-current="page"' : '' ?>>Livreurs</a>
-                <a href="/admin/categories"<?= ($adminPage ?? '') === 'categories' ? ' aria-current="page"' : '' ?>>Catégories</a>
+                <a href="/admin/commandes"<?= ($adminPage ?? '') === 'orders' ? ' aria-current="page"' : '' ?>><i data-lucide="clipboard-list" aria-hidden="true"></i><span>Commandes</span></a>
+                <a href="/admin/produits"<?= ($adminPage ?? '') === 'products' ? ' aria-current="page"' : '' ?>><i data-lucide="package" aria-hidden="true"></i><span>Produits</span></a>
+                <a href="/admin/zones-livraison"<?= ($adminPage ?? '') === 'zones' ? ' aria-current="page"' : '' ?>><i data-lucide="map-pin" aria-hidden="true"></i><span>Zones de livraison</span></a>
+                <?php if (!defined('APP_DELIVERY_WORKFLOW_MODE') || APP_DELIVERY_WORKFLOW_MODE === 'courier'): ?><a href="/admin/livreurs"<?= ($adminPage ?? '') === 'couriers' ? ' aria-current="page"' : '' ?>><i data-lucide="truck" aria-hidden="true"></i><span>Livreurs</span></a><?php endif; ?>
+                  <?php if (($pendingCourierRemittances ?? false) === true): ?><a href="/admin/remises-cash"<?= str_starts_with($adminCurrentPath, '/admin/remises-cash') ? ' aria-current="page"' : '' ?>><i data-lucide="banknote" aria-hidden="true"></i><span>Remises cash</span></a><?php endif; ?>
+                <a href="/admin/categories"<?= ($adminPage ?? '') === 'categories' ? ' aria-current="page"' : '' ?>><i data-lucide="tags" aria-hidden="true"></i><span>Catégories</span></a>
                 </div>
                 <div class="admin-header__utilities">
-                <a class="admin-header__shop" href="/boutique"><i data-lucide="arrow-up-right" aria-hidden="true"></i>Voir la boutique</a>
+                <a class="admin-header__shop" href="/boutique"><i data-lucide="arrow-up-right" aria-hidden="true"></i><span>Voir la boutique</span></a>
                 <a class="admin-header__account" href="/compte" aria-label="Mon compte">
                     <?php $avatarName = is_array($adminUser) ? ($adminUser['name'] ?? '') : ''; $avatarSize = 'compact'; require dirname(__DIR__) . '/components/user-avatar.php'; ?>
                     <span>Mon compte</span>

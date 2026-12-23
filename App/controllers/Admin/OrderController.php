@@ -27,7 +27,7 @@ final class OrderController
             $this->orders->authorize();
             $input = $this->request->postParameters();
             if (!CsrfMiddleware::isValid($input['_token'] ?? null)) { Response::json(['error'=>'Session expirée. Rechargez la page.'],419); return; }
-            $allowed = match($action) {'cancel'=>['commande','motif','_token'],'ship'=>['commande','id_livreur','_token'],'assign'=>['commande','id_livreur','ancien_id_livreur','_token'],default=>['commande','_token']};
+            $allowed = match($action) {'cancel'=>['commande','motif','_token'],'ship'=>$this->orders->isManualDelivery()?['commande','_token']:['commande','id_livreur','_token'],'assign'=>['commande','id_livreur','ancien_id_livreur','_token'],default=>['commande','_token']};
             if (array_diff(array_keys($input),$allowed) !== []) throw new DomainException('Paramètres non autorisés.',422);
             $id = filter_var($input['commande'] ?? null,FILTER_VALIDATE_INT);
             if (!$id || $id < 1) throw new DomainException('Commande invalide.',422);

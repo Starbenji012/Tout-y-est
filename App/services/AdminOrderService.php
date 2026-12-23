@@ -16,12 +16,12 @@ final class AdminOrderService
         'deliver'=>['en_livraison','en_livraison','livree',2],
     ];
 
-    public function __construct(private readonly PDO $database, private readonly AdminAccessService $access, private readonly MoneyService $money) {}
+    public function __construct(private readonly PDO $database, private readonly AdminAccessService $access, private readonly MoneyService $money,private readonly ?DeliveryWorkflowMode $deliveryMode=null) {}
 
     public function authorize(): int { return $this->access->requireCurrentAdmin(); }
     public function prepare(int $id): array {
-        $tours=new CourierTourService($this->database);
-        return $tours->installed()?$tours->ready($id,$this->access):$this->apply($id,'prepare');
+        $tours=new CourierTourService($this->database,$this->deliveryMode);
+        return !$this->manualDelivery()&&$tours->installed()?$tours->ready($id,$this->access):$this->apply($id,'prepare');
     }
     public function ship(int $id, int $courierId = 0): array { return $this->apply($id, 'ship', '', $courierId); }
     public function deliver(int $id): array { return $this->apply($id, 'deliver'); }
@@ -30,10 +30,11 @@ final class AdminOrderService
 
     public function assign(int $id,int $courierId,int $expectedId): array
     {
+        if($this->manualDelivery())throw new DomainException('Les affectations livreur sont suspendues en mode manuel.',404);
         $this->database->beginTransaction();
         try {
             $actor=$this->access->requireCurrentAdmin(true);
-            $dispatch=new CourierAssignmentService($this->database);$dispatch->lock();
+            $dispatch=new CourierAssignmentService($this->database,$this->deliveryMode);$dispatch->lock();
             if ($id<1 || $courierId<1 || $expectedId<0) throw new DomainException('Affectation invalide.',422);
             $changed=$dispatch->assign($id,$courierId,$actor,$expectedId?:null);
             $order=(new Order($this->database))->find($id);
@@ -48,14 +49,15 @@ final class AdminOrderService
 
     private function apply(int $id, string $action, string $reason = '', int $courierId = 0): array
     {
-        if($action!=='cancel'&&(new CourierTourService($this->database))->installed()
+        if(!$this->manualDelivery()&&$action!=='cancel'&&(new CourierTourService($this->database,$this->deliveryMode))->installed()
             && !($action==='collect-cash'&&$this->legacyOrder($id)))throw new DomainException('Utilisez l’espace Livreur ou la remise cash par tournée.',409);
         $courierName='';
         $this->database->beginTransaction();
         try {
             // Droits puis livreurs, commande, paiement, livraison ; stock seulement à l'annulation.
             $actor = $this->access->requireCurrentAdmin(true);
-            $dispatch=new CourierAssignmentService($this->database);$dispatch->lock();
+            $dispatch=new CourierAssignmentService($this->database,$this->deliveryMode);
+            if(!$this->manualDelivery())$dispatch->lock();
             if ($id < 1) throw new DomainException('Commande invalide.',422);
             if ($action === 'cancel') $reason = $this->reason($reason);
             $orders = new Order($this->database);
@@ -69,27 +71,29 @@ final class AdminOrderService
             if (count($rows) !== 1 || $rows[0]['mode'] !== PaymentMethod::CASH || !$delivery) $this->conflict();
             $payment = $rows[0];
             $before = $this->state($order,$payment,$delivery);
-            if ($action==='ship') {
+            if ($action==='ship'&&!$this->manualDelivery()) {
                 if (!array_key_exists('nom_livreur_snapshot',$delivery)||!array_key_exists('id_livreur',$delivery)) throw new DomainException('Affectation du livreur temporairement indisponible.',503);
                 if ($courierId<1) throw new DomainException('Sélectionnez un livreur actif disponible.',422);
             }
             $existing = $journal->findAction($id,$action);
             if ($existing) {
                 $this->checkReplay($action,$existing,$before,$order,$payment,$reason);
-                if ($action==='ship') {
+                if ($action==='ship'&&!$this->manualDelivery()) {
                     if ((int)($delivery['id_livreur']??0)!==$courierId) $this->conflict();
                     $courierName=(string)$delivery['nom_livreur_snapshot'];
                 }
                 $this->database->commit();
                 return ['success'=>true,'commande'=>$id,'action'=>$action,'reused'=>true,'reference'=>$order['numero_commande'],'message'=>$this->message($action,$courierName)];
             }
+            if($this->manualDelivery()&&$action!=='cancel'&&(new CourierTourService($this->database,$this->deliveryMode))->hasOpenAttemptForOrder($id))
+                throw new DomainException('Cette commande est déjà engagée dans une tournée existante. Terminez son parcours avant une action manuelle.',409);
             if ($order['stock_restitue_at'] !== null || $order['reservation_expire_at'] !== null
                 || $payment['statut'] !== 'a_encaisser' || $payment['date_paiement'] !== null) $this->conflict();
             $data = [];
             if (isset(self::PROGRESS[$action])) {
                 [$source,$shipping,$target,$stage] = self::PROGRESS[$action];
                 if ($order['statut'] !== $source || $delivery['statut'] !== $shipping || !$this->datesMatch($delivery,$stage)) $this->conflict();
-                if ($action==='ship') {
+                if ($action==='ship'&&!$this->manualDelivery()) {
                     $courier=(new Courier($this->database))->findForAssignment($courierId);
                     if (!$courier||$courier['statut']!=='actif') throw new DomainException('Ce livreur n’est plus disponible. Choisissez un livreur actif.',422);
                     if ((int)($delivery['id_livreur']??0)!==$courierId) throw new DomainException('Confirmez d’abord l’affectation de ce livreur avant le départ.',409);
@@ -97,9 +101,12 @@ final class AdminOrderService
                 }
                 $orders->advance($id,$target);
                 $deliveries->advance($id,$target);
-                if ($action==='ship') {
+                if ($action==='ship'&&!$this->manualDelivery()) {
                     $deliveries->assignCourier($id,$courierId,$courierName);
                     $data=['id_livreur'=>$courierId,'livreur'=>$courierName];
+                } elseif($action==='ship'&&$this->manualDelivery()) {
+                    $data=['origine'=>'administrateur'];
+                    if(!empty($delivery['id_livreur'])){$courierName=(string)$delivery['nom_livreur_snapshot'];$data+=['id_livreur'=>(int)$delivery['id_livreur'],'livreur'=>$courierName];}
                 } elseif ($action==='deliver' && !empty($delivery['nom_livreur_snapshot'])) $data=['id_livreur'=>$delivery['id_livreur']??null,'livreur'=>$delivery['nom_livreur_snapshot']];
             } elseif ($action === 'cancel') {
                 $stage = match ($order['statut']) { 'confirmee'=>0, 'en_preparation'=>1, default=>-1 };
@@ -116,7 +123,7 @@ final class AdminOrderService
             $afterPayment = $payments->forOrder($id)[0];
             $afterDelivery = $deliveries->forOrder($id);
             $journal->append($id,$actor,(int)$payment['id_paiement'],$action,$before,$this->state($afterOrder,$afterPayment,$afterDelivery),$data);
-            if (in_array($action,['prepare','deliver','cancel'],true)) $dispatch->dispatch($actor);
+            if (!$this->manualDelivery()&&in_array($action,['prepare','deliver','cancel'],true)) $dispatch->dispatch($actor);
             $this->database->commit();
             return ['success'=>true,'commande'=>$id,'action'=>$action,'reused'=>false,'reference'=>$order['numero_commande'],'message'=>$this->message($action,$courierName)];
         } catch (Throwable $error) {
@@ -169,24 +176,29 @@ final class AdminOrderService
         $actions=[];
         foreach(self::PROGRESS as $action=>[$source,$shipping,$target,$stage]) {
             if ($order['statut']===$source && $delivery['statut']===$shipping && $this->datesMatch($delivery,$stage)
-                && ($action!=='ship'||array_key_exists('id_livreur',$delivery))) $actions[$action]=true;
+                && ($action!=='ship'||$this->manualDelivery()||array_key_exists('id_livreur',$delivery))) $actions[$action]=true;
         }
         if (isset($actions['prepare'])||isset($actions['ship'])||($order['statut']==='en_preparation'&&$delivery['statut']==='en_preparation'&&$this->datesMatch($delivery,1))) $actions['cancel']=true;
         if ($order['statut']==='livree' && $delivery['statut']==='livree' && $this->datesMatch($delivery,3)) {
             try {$actions['collectCash']=$this->receipt($order,$rows[0]);}catch(\InvalidArgumentException|DomainException) {}
         }
-        if((new CourierTourService($this->database))->installed())$actions=array_intersect_key($actions,['prepare'=>true,'cancel'=>true]+($this->legacyOrder((int)$order['id_commande'])?['collectCash'=>true]:[]));
+        if(!$this->manualDelivery()&&(new CourierTourService($this->database,$this->deliveryMode))->installed())$actions=array_intersect_key($actions,['prepare'=>true,'cancel'=>true]+($this->legacyOrder((int)$order['id_commande'])?['collectCash'=>true]:[]));
+        if($this->manualDelivery()&&(new CourierTourService($this->database,$this->deliveryMode))->hasOpenAttemptForOrder((int)$order['id_commande']))$actions=array_intersect_key($actions,['cancel'=>true]);
         return $actions;
     }
 
     public function couriersForAssignment(int $orderId=0): array
     {
         $this->authorize();
+        if($this->manualDelivery())return [];
         return (new Courier($this->database))->active($orderId);
     }
+    public function isManualDelivery(): bool { return $this->manualDelivery(); }
+    public function hasPendingCourierRemittances(): bool { return (new CourierTourService($this->database,$this->deliveryMode))->hasPendingRemittances(); }
+    public function hasOpenCourierAttempt(int $orderId): bool { return (new CourierTourService($this->database,$this->deliveryMode))->hasOpenAttemptForOrder($orderId); }
     public function tourNotice(array $delivery): ?string
     {
-        if(!(new CourierTourService($this->database))->installed())return null;
+        if(!(new CourierTourService($this->database,$this->deliveryMode))->installed())return null;
         $q=$this->database->prepare('SELECT a.resultat,t.statut FROM tentative_livraison a JOIN tournee t ON t.id_tournee=a.id_tournee WHERE a.id_livraison=? ORDER BY a.id_tentative DESC LIMIT 1');$q->execute([$delivery['id_livraison']]);$row=$q->fetch();
         if($row&&$row['resultat']==='probleme')return $row['statut']==='retour_termine'?'Colis retourné après un problème : décision humaine nécessaire. Aucun stock restitué automatiquement.':'Problème signalé. Le colis reste sous la responsabilité du livreur jusqu’au retour.';
         if($row&&$row['statut']==='chargement')return 'Colis affecté à '.$delivery['nom_livreur_snapshot'].' — départ groupé depuis l’espace Livreur.';
@@ -198,6 +210,7 @@ final class AdminOrderService
     {
         return Courier::cleanName($value);
     }
+    private function manualDelivery(): bool { return $this->deliveryMode?->isManual() ?? false; }
     private function legacyOrder(int $id): bool
     {
         $q=$this->database->prepare('SELECT COUNT(*) FROM tentative_livraison a JOIN livraison l ON l.id_livraison=a.id_livraison WHERE l.id_commande=?');$q->execute([$id]);return (int)$q->fetchColumn()===0;
@@ -205,6 +218,8 @@ final class AdminOrderService
 
     private function message(string $action,string $courier): string
     {
+        if($action==='ship'&&$this->manualDelivery()&&$courier==='')return 'La commande est en livraison. Aucun livreur ne doit être affecté dans le système.';
+        if($action==='collect-cash'&&$this->manualDelivery())return 'Encaissement du gérant confirmé. La livraison reste enregistrée séparément.';
         return match($action){'prepare'=>'La préparation de la commande a commencé.','ship'=>'La commande a été confiée à '.$courier.' et mise en livraison.','deliver'=>'La commande a été marquée comme livrée.','collect-cash'=>'Paiement encaissé avec succès.','cancel'=>'La commande a été annulée.'};
     }
 

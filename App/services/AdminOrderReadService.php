@@ -34,7 +34,7 @@ final class AdminOrderReadService
         $visible=array_slice($rows,0,20);
         $related=$this->orders->relatedForPage(array_column($visible,'id_commande'));
         $cards=array_map(fn(array $row):array=>$this->present($row,$related['payments'][(int)$row['id_commande']]??[],$related['deliveries'][(int)$row['id_commande']]??null,true),$visible);
-        return ['orders'=>$cards,'page'=>$page,'hasNext'=>count($rows)>20,'state'=>$state,'cash'=>$cash,'states'=>self::STATES,'filters'=>array_filter(['etat'=>$state,'encaisser'=>$cash?'1':''])];
+        return ['orders'=>$cards,'page'=>$page,'hasNext'=>count($rows)>20,'state'=>$state,'cash'=>$cash,'states'=>self::STATES,'filters'=>array_filter(['etat'=>$state,'encaisser'=>$cash?'1':'']),'pendingCourierRemittances'=>$this->actions?->hasPendingCourierRemittances()??false];
     }
 
     public function detail(string $reference): array
@@ -51,7 +51,10 @@ final class AdminOrderReadService
         foreach($events as $event) unset($actions[$event['action']==='collect-cash'?'collectCash':$event['action']]);
         $couriers=isset($actions['ship'])?$this->actions->couriersForAssignment((int)$row['id_commande']):[];
         $courierNotice=null;
-        if (isset($actions['ship'])) {
+        $manualDelivery=$this->actions?->isManualDelivery()??false;
+        if (isset($actions['ship'])&&$manualDelivery) {
+            $courierNotice='Livraison organisée par le gérant. Aucune affectation à un livreur n’est requise.';
+        } elseif (isset($actions['ship'])) {
             if ($couriers) $actions['assign']=true;
             $assigned=(int)($order['delivery']['id_livreur']??0);
             $canDepart=false;foreach($couriers as $courier)if((int)$courier['id_livreur']===$assigned)$canDepart=true;
@@ -62,9 +65,10 @@ final class AdminOrderReadService
                 if($assigned)$courierNotice.=' Ce livreur est indisponible : confirmez une autre affectation avant le départ.';
             }
         }
-        elseif ($row['statut']==='en_preparation'&&!array_key_exists('id_livreur',$order['delivery']??[])) $courierNotice='L’affectation des livreurs n’est pas encore disponible.';
-        if($order['delivery'])$courierNotice=$this->actions?->tourNotice($order['delivery'])??$courierNotice;
-        return ['order'=>$order,'items'=>$items,'events'=>$events,'actions'=>$actions,'couriers'=>$couriers,'courierNotice'=>$courierNotice];
+        elseif ($manualDelivery&&$this->actions?->hasOpenCourierAttempt((int)$row['id_commande'])) $courierNotice='Cette commande reste liée à une tournée déjà commencée. Le parcours existant doit être terminé.';
+        elseif (!$manualDelivery&&$row['statut']==='en_preparation'&&!array_key_exists('id_livreur',$order['delivery']??[])) $courierNotice='L’affectation des livreurs n’est pas encore disponible.';
+        if($order['delivery']&&(!$manualDelivery||$this->actions?->hasOpenCourierAttempt((int)$row['id_commande'])))$courierNotice=$this->actions?->tourNotice($order['delivery'])??$courierNotice;
+        return ['order'=>$order,'items'=>$items,'events'=>$events,'actions'=>$actions,'couriers'=>$couriers,'courierNotice'=>$courierNotice,'manualDelivery'=>$manualDelivery,'pendingCourierRemittances'=>$this->actions?->hasPendingCourierRemittances()??false];
     }
 
     public static function deliveryStatus(?string $status): string

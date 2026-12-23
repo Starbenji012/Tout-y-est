@@ -64,6 +64,7 @@ require_once dirname(__DIR__) . '/App/models/PaymentMethod.php';
 require_once dirname(__DIR__) . '/App/services/PaymentService.php';
 require_once dirname(__DIR__) . '/App/models/AdminOrderJournal.php';
 require_once dirname(__DIR__) . '/App/services/AdminAccessService.php';
+require_once dirname(__DIR__) . '/App/services/DeliveryWorkflowMode.php';
 require_once dirname(__DIR__) . '/App/models/AdminProductRead.php';
 require_once dirname(__DIR__) . '/App/models/AdminCategory.php';
 require_once dirname(__DIR__) . '/App/services/AdminProductReadService.php';
@@ -130,6 +131,8 @@ require_once dirname(__DIR__) . '/App/controllers/ProductController.php';
 
 // Une panne ne devient jamais silencieusement un faux catalogue commercial.
 $appConfig = require dirname(__DIR__) . '/Config/app.php';
+define('APP_DELIVERY_WORKFLOW_MODE', $appConfig['delivery_workflow_mode']);
+$deliveryWorkflowMode = new \App\Services\DeliveryWorkflowMode($appConfig['delivery_workflow_mode']);
 $databaseConfig = require dirname(__DIR__) . '/Config/database.php';
 $database = null;
 Session::start();
@@ -196,8 +199,8 @@ $orderService = $database instanceof PDO ? new \App\Services\OrderService(
     new \App\Models\OrderItem($database), new \App\Models\Delivery($database), $checkoutService, $moneyService,
 ) : null;
 $paymentService = $database instanceof PDO ? new \App\Services\PaymentService($database) : null;
-$adminOrderService = $database instanceof PDO ? new \App\Services\AdminOrderService($database, new \App\Services\AdminAccessService($userModel), $moneyService) : null;
-$adminCourierService = $database instanceof PDO ? new \App\Services\AdminCourierService($database,$adminAccess) : null;
+$adminOrderService = $database instanceof PDO ? new \App\Services\AdminOrderService($database, new \App\Services\AdminAccessService($userModel), $moneyService, $deliveryWorkflowMode) : null;
+$adminCourierService = $database instanceof PDO ? new \App\Services\AdminCourierService($database,$adminAccess,$deliveryWorkflowMode) : null;
 $adminCategoryService = $database instanceof PDO ? new \App\Services\AdminCategoryService($adminAccess,new \App\Models\AdminCategory($database)) : null;
 $adminOrderReadService = $database instanceof PDO ? new \App\Services\AdminOrderReadService(new \App\Services\AdminAccessService($userModel),new \App\Models\AdminOrderRead($database),new \App\Models\OrderItem($database),new \App\Models\Delivery($database),new \App\Models\Payment($database),new \App\Models\AdminOrderJournal($database),$moneyService,$productService,$adminOrderService) : null;
 $customerOrderService = $database instanceof PDO ? new \App\Services\CustomerOrderService(new \App\Models\Order($database), new \App\Models\OrderItem($database), new \App\Models\Delivery($database), $moneyService, $productService) : null;

@@ -14,7 +14,7 @@ use App\Controllers\PasswordResetController;
 use App\Controllers\ProductController;
 
 // Réunit ici les contrôleurs déjà configurés par le point d'entrée.
-$accountController = new AccountController($emailVerificationService,$database instanceof PDO?new \App\Services\CourierTourService($database):null);
+$accountController = new AccountController($emailVerificationService,$database instanceof PDO?new \App\Services\CourierTourService($database,$deliveryWorkflowMode):null,$deliveryWorkflowMode);
 $authController = new AuthController(
     $authService,
     $request,
@@ -58,13 +58,13 @@ return [
     '/admin/produits/photos/preparer' => [$adminProductController,'prepareCreationPhoto'],
     '/admin/produits/photos/apercu' => [$adminProductController,'previewCreationPhoto'],
     '/admin/produits/photo/modifier' => [$adminProductController,'managePhoto'],
-    '/livreur/livraisons' => [new \App\Controllers\CourierTourController($database instanceof PDO ? new \App\Services\CourierTourService($database) : null,$adminAccess,$request),'index'],
-    '/livreur/tournee/demarrer' => [new \App\Controllers\CourierTourController($database instanceof PDO ? new \App\Services\CourierTourService($database) : null,$adminAccess,$request),'start'],
-    '/livreur/livraison/resultat' => [new \App\Controllers\CourierTourController($database instanceof PDO ? new \App\Services\CourierTourService($database) : null,$adminAccess,$request),'outcome'],
-    '/livreur/tournee/retour' => [new \App\Controllers\CourierTourController($database instanceof PDO ? new \App\Services\CourierTourService($database) : null,$adminAccess,$request),'returned'],
-    '/admin/remises-cash' => [new \App\Controllers\CourierTourController($database instanceof PDO ? new \App\Services\CourierTourService($database) : null,$adminAccess,$request),'remittances'],
-    '/admin/remises-cash/confirmer' => [new \App\Controllers\CourierTourController($database instanceof PDO ? new \App\Services\CourierTourService($database) : null,$adminAccess,$request),'remit'],
-    '/admin/livreurs/compte' => [new \App\Controllers\CourierTourController($database instanceof PDO ? new \App\Services\CourierTourService($database) : null,$adminAccess,$request),'link'],
+    '/livreur/livraisons' => [new \App\Controllers\CourierTourController($database instanceof PDO ? new \App\Services\CourierTourService($database,$deliveryWorkflowMode) : null,$adminAccess,$request,$deliveryWorkflowMode),'index'],
+    '/livreur/tournee/demarrer' => [new \App\Controllers\CourierTourController($database instanceof PDO ? new \App\Services\CourierTourService($database,$deliveryWorkflowMode) : null,$adminAccess,$request,$deliveryWorkflowMode),'start'],
+    '/livreur/livraison/resultat' => [new \App\Controllers\CourierTourController($database instanceof PDO ? new \App\Services\CourierTourService($database,$deliveryWorkflowMode) : null,$adminAccess,$request,$deliveryWorkflowMode),'outcome'],
+    '/livreur/tournee/retour' => [new \App\Controllers\CourierTourController($database instanceof PDO ? new \App\Services\CourierTourService($database,$deliveryWorkflowMode) : null,$adminAccess,$request,$deliveryWorkflowMode),'returned'],
+    '/admin/remises-cash' => [new \App\Controllers\CourierTourController($database instanceof PDO ? new \App\Services\CourierTourService($database,$deliveryWorkflowMode) : null,$adminAccess,$request,$deliveryWorkflowMode),'remittances'],
+    '/admin/remises-cash/confirmer' => [new \App\Controllers\CourierTourController($database instanceof PDO ? new \App\Services\CourierTourService($database,$deliveryWorkflowMode) : null,$adminAccess,$request,$deliveryWorkflowMode),'remit'],
+    '/admin/livreurs/compte' => [new \App\Controllers\CourierTourController($database instanceof PDO ? new \App\Services\CourierTourService($database,$deliveryWorkflowMode) : null,$adminAccess,$request,$deliveryWorkflowMode),'link'],
     '/admin/livreurs' => [$adminCourierController,'index'],
     '/admin/livreurs/enregistrer' => [$adminCourierController,'save'],
     '/admin/livreurs/disponibilite' => [$adminCourierController,'availability'],

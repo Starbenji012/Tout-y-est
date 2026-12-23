@@ -9,7 +9,7 @@ use PDO;
 /** Même ordre de verrous pour toute affectation : livreurs, commande, paiement, livraison. */
 final class CourierAssignmentService
 {
-    public function __construct(private readonly PDO $database) {}
+    public function __construct(private readonly PDO $database,private readonly ?DeliveryWorkflowMode $deliveryMode=null) {}
 
     public function lock(): void
     {
@@ -38,6 +38,7 @@ final class CourierAssignmentService
     /** Appel uniquement après lock(), dans la transaction de l'action Admin. */
     public function dispatch(int $actor): void
     {
+        if($this->deliveryMode?->isManual())return;
         $tours=new CourierTourService($this->database);
         if($tours->installed()){$tours->dispatch($actor);return;}
         $capacity=count((new Courier($this->database))->active());
@@ -61,6 +62,7 @@ final class CourierAssignmentService
     /** Attendu protège une décision affichée devenue obsolète, jamais d'écrasement implicite. */
     public function assign(int $id,int $courierId,int $actor,?int $expected,string $origin='administrateur'): bool
     {
+        if($this->deliveryMode?->isManual())throw new DomainException('Les affectations livreur sont suspendues en mode manuel.',404);
         if((new CourierTourService($this->database))->installed())throw new DomainException('Les colis sont affectés automatiquement aux tournées.',409);
         if (!$this->database->inTransaction()) throw new \LogicException('Transaction requise.');
         $order=(new Order($this->database))->find($id,true);

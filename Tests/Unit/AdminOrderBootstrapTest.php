@@ -13,6 +13,7 @@ if(($argv[1]??'')==='worker'){
     require $root.'/App/middleware/CsrfMiddleware.php';
     App\Core\Session::start();
     $case=$argv[3]??'valid';
+    putenv('DELIVERY_WORKFLOW_MODE='.(str_starts_with($case,'manual-')?'manual':'courier'));
     App\Core\Session::set('user',['id'=>in_array($case,['client','tour-client'],true)?2:1]);
     $_SERVER['REQUEST_METHOD']='POST';
     $_SERVER['REQUEST_URI']='/api/admin/commandes/preparer';
@@ -39,6 +40,10 @@ if(($argv[1]??'')==='worker'){
         if($case==='remit-gap')$_POST+=['montants'=>['USD'=>'19.00'],'motif'=>'TEST manque 1 USD'];
         if($case==='remit-gap')$_POST['mode']='ecart';
     }
+    if($case==='manual-tour-get') {$_SERVER['REQUEST_URI']='/livreur/livraisons';$_SERVER['REQUEST_METHOD']='GET';$_POST=[];$_GET=[];}
+    if($case==='manual-admin-couriers-get') {$_SERVER['REQUEST_URI']='/admin/livreurs';$_SERVER['REQUEST_METHOD']='GET';$_POST=[];$_GET=[];}
+    if($case==='manual-remit-get') {$_SERVER['REQUEST_URI']='/admin/remises-cash';$_SERVER['REQUEST_METHOD']='GET';$_POST=[];$_GET=[];}
+    if($case==='manual-remit-exact') {$_SERVER['REQUEST_URI']='/admin/remises-cash/confirmer';$_SERVER['REQUEST_METHOD']='POST';$_POST=['tournee'=>'1','mode'=>'exact','_token'=>App\Middleware\CsrfMiddleware::token()];}
     http_response_code(200);ob_start();
     register_shutdown_function(static function():void {
         $body=ob_get_clean();$json=str_starts_with($_SERVER['REQUEST_URI'],'/api/');
@@ -67,7 +72,7 @@ try{
     $db->exec("INSERT INTO livraison(id_livraison,id_commande,nom_destinataire_snapshot,prenom_destinataire_snapshot,telephone_snapshot,commune_snapshot,adresse_snapshot,frais_snapshot) VALUES(71,128,'TEST','Client','TEST','TEST','TEST',5)");
     $db->exec("INSERT INTO paiement(id_commande,id_mode_paiement,montant,statut,taux_usd_cdf) VALUES(128,1,20,'a_encaisser',2450)");
     $call=static function(string $case='valid')use($root,$name,$assert):array{
-        $environment=getenv();$environment['DB_DATABASE']=$name;
+        $environment=getenv();$environment['DB_DATABASE']=$name;$environment['DELIVERY_WORKFLOW_MODE']=str_starts_with($case,'manual-')?'manual':'courier';
         $p=proc_open([PHP_BINARY,__FILE__,'worker',$name,$case],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes,$root,$environment,['bypass_shell'=>true]);
         fclose($pipes[0]);$out=stream_get_contents($pipes[1]);$err=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);
         $assert(proc_close($p)===0,'Processus bootstrap : '.$err);
@@ -78,6 +83,7 @@ try{
         return serialize($rows);
     };
     $before=$fingerprint();
+    $assert($call('manual-tour-get')['status']===404&&$call('manual-admin-couriers-get')['status']===404&&$fingerprint()===$before,'Mode manuel : accès directs suspendus refusés sans mutation');
     $assert($call('csrf')['status']===419&&$call('client')['status']===403,'CSRF et rôle relus via le vrai bootstrap');
     $assert($fingerprint()===$before,'Refus sans écriture');
     $result=$call();
@@ -107,12 +113,13 @@ try{
     App\Core\Session::start();App\Core\Session::set('user',['id'=>1]);
     $service=new App\Services\CourierTourService($db);$service->outcome($attempt,'livree');$service->returned(1);
     $assert($call('tour-finished')['status']===303,'Ancien lien de traitement renvoie à la liste une fois traité');
+    $manualRemittances=$call('manual-remit-get');$assert($manualRemittances['status']===200&&str_contains($manualRemittances['body'],'Montant attendu')&&str_contains($manualRemittances['body'],'name="mode" value="exact"'),'Mode manuel : remise cash historique encore consultable');
     $before=$fingerprint();
     $assert($call('remit-csrf')['status']===419&&$call('remit-client')['status']===403&&$call('remit-forged')['status']===422,'Remise : CSRF, rôle et montant arbitraire refusés');
     $assert($before===$fingerprint(),'Refus de remise sans effet');
     $assert($call('remit-gap')['status']===303&&$db->query('SELECT statut FROM paiement WHERE id_commande=128')->fetchColumn()==='collecte_livreur','Écart enregistré sans faux paiement');
     $before=$fingerprint();$assert($call('remit-gap')['status']===303&&$before===$fingerprint(),'Retry écart sans double journal');
-    $confirmation=$call('remit-exact');$assert($confirmation['status']===303&&$db->query('SELECT statut FROM paiement WHERE id_commande=128')->fetchColumn()==='paye','Confirmation normale avec montant serveur');
+    $confirmation=$call('manual-remit-exact');$assert($confirmation['status']===303&&$db->query('SELECT statut FROM paiement WHERE id_commande=128')->fetchColumn()==='paye','Mode manuel : remise cash historique confirmable sans double paiement');
     $assert(str_contains($confirmation['flash']??'','20,00 USD reçus de TEST Libre'),'Confirmation de remise avec montant serveur et nom historique');
     $before=$fingerprint();$assert($call('remit-exact')['status']===303&&$before===$fingerprint(),'Retry confirmation sans double remise');
     echo "ADMIN_ORDER_BOOTSTRAP_OK (vrai point d’entrée, POST/CSRF/Admin, préparation, préaffectation, stock, cash, snapshots, journal, retry).\n";

@@ -10,11 +10,16 @@ use Throwable;
 final class AdminCourierService
 {
     private readonly Courier $couriers;
-    public function __construct(private readonly PDO $database,private readonly AdminAccessService $access)
+    public function __construct(private readonly PDO $database,private readonly AdminAccessService $access,private readonly ?DeliveryWorkflowMode $deliveryMode=null)
     {
         $this->couriers=new Courier($database);
     }
-    public function authorize(): int {return $this->access->requireCurrentAdmin();}
+    public function authorize(): int
+    {
+        $actor=$this->access->requireCurrentAdmin();
+        if($this->deliveryMode?->isManual())throw new DomainException('La gestion des livreurs est suspendue en mode manuel.',404);
+        return $actor;
+    }
     public function listing(): array
     {
         $actor=$this->authorize();$installed=$this->couriers->isReady();
@@ -38,7 +43,7 @@ final class AdminCourierService
         return $this->mutate(function()use($id,$status):array {
             if(!in_array($status,['actif','inactif'],true))throw new DomainException('Choisissez une disponibilité valide.',422);
             $this->existing($id);$this->couriers->setAvailability($id,$status);
-            if ($status==='actif') (new CourierAssignmentService($this->database))->dispatch($this->authorize());
+            if ($status==='actif') (new CourierAssignmentService($this->database,$this->deliveryMode))->dispatch($this->authorize());
             foreach($this->couriers->listing() as $courier)if((int)$courier['id_livreur']===$id){
                 if(!empty($courier['en_course']))return ['id'=>$id,'message'=>$status==='actif'?'Disponibilité activée. Le livreur termine sa course.':'Livreur indisponible pour les prochaines affectations. Sa course actuelle continue.'];
                 if(!empty($courier['affecte']))return ['id'=>$id,'message'=>$status==='actif'?'Livreur affecté — départ en attente.':'Livreur indisponible. Son affectation est conservée ; réaffectez explicitement la commande avant le départ.'];
@@ -57,8 +62,9 @@ final class AdminCourierService
         $this->database->beginTransaction();
         try {
             $this->access->requireCurrentAdmin(true);
+            if($this->deliveryMode?->isManual())throw new DomainException('La gestion des livreurs est suspendue en mode manuel.',404);
             if(!$this->couriers->isReady())throw new DomainException('La gestion des livreurs n’est pas encore disponible.',503);
-            $dispatch=new CourierAssignmentService($this->database);$dispatch->lock();
+            $dispatch=new CourierAssignmentService($this->database,$this->deliveryMode);$dispatch->lock();
             $result=$operation();$this->database->commit();return $result;
         }catch(Throwable $error){if($this->database->inTransaction())$this->database->rollBack();throw $error;}
     }

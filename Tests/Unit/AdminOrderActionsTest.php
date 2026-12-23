@@ -98,6 +98,39 @@ try {
         ob_start();require $root.'/App/views/admin/order-actions.php';return ob_get_clean();
     };
     $finish=static function(int $id)use($service):void {$service->prepare($id);$service->ship($id,1);$service->deliver($id);};
+    // V1 manuel : mêmes transactions/journal, sans affectation ni dispatch de livreur.
+    $manual=new App\Services\AdminOrderService($db,new App\Services\AdminAccessService(new App\Models\User($db)),new App\Services\MoneyService(new App\Models\Setting($db)),new App\Services\DeliveryWorkflowMode(App\Services\DeliveryWorkflowMode::MANUAL));
+    $manualId=$make();$manualInitial=$shipping($manualId);
+    $manual->prepare($manualId);
+    $assert($order($manualId)['statut']==='en_preparation'&&$shipping($manualId)['id_livreur']===null&&$shipping($manualId)['nom_livreur_snapshot']===null,'Mode manuel : prêt sans affectation automatique');
+    $manualActions=$manual->availableActions($order($manualId),[$payment($manualId)],$shipping($manualId));
+    $manualReader=new App\Services\AdminOrderReadService(new App\Services\AdminAccessService(new App\Models\User($db)),new App\Models\AdminOrderRead($db),new App\Models\OrderItem($db),new App\Models\Delivery($db),new App\Models\Payment($db),new App\Models\AdminOrderJournal($db),new App\Services\MoneyService(),null,$manual);
+    $manualPreview=$manualReader->detail($order($manualId)['numero_commande']);
+    $assert($manualPreview['manualDelivery']&&isset($manualPreview['actions']['ship'])&&$manualPreview['couriers']===[],'Interface de commande manuelle sans choix de livreur');
+    $manualHtml=(static function(array $manualPreview,int $manualId,callable $order,callable $shipping,string $root):string {
+        $escape=static fn($v):string=>htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');$row=$order($manualId);$order=['number'=>$row['numero_commande'],'delivery'=>$shipping($manualId)];$actions=$manualPreview['actions'];$couriers=$manualPreview['couriers'];$courierNotice=$manualPreview['courierNotice'];$manualDelivery=true;
+        ob_start();require $root.'/App/views/admin/order-actions.php';return ob_get_clean();
+    })($manualPreview,$manualId,$order,$shipping,$root);
+    $assert(str_contains($manualHtml,'data-order-action="ship"')&&!str_contains($manualHtml,'name="id_livreur"'),'Formulaire de départ manuel sans champ livreur');
+    $assert(isset($manualActions['ship'])&&!isset($manualActions['assign']),'Mode manuel : départ proposé sans action d’affectation');
+    $manual->ship($manualId);
+    $assert($order($manualId)['statut']==='en_livraison'&&$payment($manualId)['statut']==='a_encaisser','Mode manuel : départ distinct du paiement');
+    $manual->deliver($manualId);
+    $assert($order($manualId)['statut']==='livree'&&$payment($manualId)['statut']==='a_encaisser','Mode manuel : livraison ne marque pas payé');
+    $assert(isset($manual->availableActions($order($manualId),[$payment($manualId)],$shipping($manualId))['collectCash']),'Mode manuel : encaissement disponible uniquement après livraison');
+    $manualPaid=$manual->collectCash($manualId);$manualState=$allState($manualId);
+    $assert($payment($manualId)['statut']==='paye'&&$manual->collectCash($manualId)['reused']&&$allState($manualId)===$manualState,'Mode manuel : encaissement idempotent, sans deuxième paiement');
+    $assert($manualInitial['id_livreur']===null&&$shipping($manualId)['id_livreur']===null,'Mode manuel : aucun livreur écrit dans les snapshots');
+    $preservedId=$make();$db->exec("UPDATE livraison SET id_livreur=1,nom_livreur_snapshot='TEST snapshot historique' WHERE id_commande=$preservedId");
+    $manual->prepare($preservedId);$manual->ship($preservedId);$manual->deliver($preservedId);
+    $assert($shipping($preservedId)['id_livreur']===1&&$shipping($preservedId)['nom_livreur_snapshot']==='TEST snapshot historique','Mode manuel : affectation/snapshot historique conservés');
+    $reject(fn()=>$manual->assign($manualId,1,0),404);
+    $manualAssignment=new App\Services\CourierAssignmentService($db,new App\Services\DeliveryWorkflowMode(App\Services\DeliveryWorkflowMode::MANUAL));
+    $manualAssignment->dispatch(3);$reject(fn()=>$manualAssignment->assign($manualId,1,3,null),404);
+    $manualQueued=$make();$manualTours=new App\Services\CourierTourService($db,new App\Services\DeliveryWorkflowMode(App\Services\DeliveryWorkflowMode::MANUAL));$manualTours->dispatch(3);
+    $assert($order($manualQueued)['statut']==='confirmee'&&$shipping($manualQueued)['id_livreur']===null,'Mode manuel : dispatch automatique de tournée neutralisé');
+    $adminCourierManual=new App\Services\AdminCourierService($db,new App\Services\AdminAccessService(new App\Models\User($db)),new App\Services\DeliveryWorkflowMode(App\Services\DeliveryWorkflowMode::MANUAL));
+    $reject(fn()=>$adminCourierManual->listing(),404);
     $id=$make(); $initial=$allState($id);
     $html=$actionHtml($id);$assert(str_contains($html,'data-order-action="prepare"')&&str_contains($html,'data-order-action="cancel"')&&!str_contains($html,'data-order-action="ship"'),'UI confirmée');
     $reject(fn()=>$service->ship($id,1)); $reject(fn()=>$service->deliver($id)); $reject(fn()=>$service->collectCash($id));
@@ -223,6 +256,18 @@ try {
     $assert($api(3,'ship',$secure,[])[0]===422&&$api(3,'ship',$secure,['id_livreur'=>2])[0]===422,'Livreur absent/inactif refusé API');
     $assert($api(3,'ship',$secure,['livreur'=>'Nom imposé'])[0]===422,'Nom libre non accepté');
     $assert($api(3,'cancel',$secure,['motif'=>'TEST annulation'])[0]===200,'API annulation');
+    $manualController=new App\Controllers\Admin\OrderController($manual,new App\Core\Request());
+    $manualApi=static function(string $action,int $id,array $extra=[])use($manualController):array {
+        App\Core\Session::set('user',['id'=>3,'role'=>'admin']);$_SERVER['REQUEST_METHOD']='POST';$_SERVER['HTTP_ACCEPT']='application/json';
+        $_POST=array_replace(['commande'=>$id,'_token'=>App\Middleware\CsrfMiddleware::token()],$extra);
+        ob_start();$manualController->{$action}();$json=json_decode(ob_get_clean(),true,512,JSON_THROW_ON_ERROR);return [http_response_code(),$json];
+    };
+    $manualHttp=$make();
+    $assert($manualApi('prepare',$manualHttp)[0]===200,'Route Admin directe : préparation manuelle autorisée');
+    $assert($manualApi('ship',$manualHttp,['id_livreur'=>1])[0]===422,'Route Admin manuelle : paramètre livreur interdit');
+    $assert($manualApi('ship',$manualHttp)[0]===200&&$payment($manualHttp)['statut']==='a_encaisser','Route Admin directe : départ manuel sans encaissement');
+    $assert($manualApi('deliver',$manualHttp)[0]===200&&$payment($manualHttp)['statut']==='a_encaisser','Route Admin directe : livraison ne paie pas');
+    $assert($manualApi('collectCash',$manualHttp)[0]===200&&$payment($manualHttp)['statut']==='paye','Route Admin directe : encaissement distinct et contrôlé');
     $prg=$make();$reserved=$stock();
     $process=proc_open([PHP_BINARY,__FILE__,'worker',$name,'html-prepare',(string)$prg],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
     fclose($pipes[0]);$output=stream_get_contents($pipes[1]);$error=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);

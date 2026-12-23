@@ -12,7 +12,7 @@ use App\Services\EmailVerificationService;
 /** Affiche l'espace personnel de l'utilisateur connecté. */
 final class AccountController extends Controller
 {
-    public function __construct(private readonly EmailVerificationService $emailVerificationService,private readonly ?\App\Services\CourierTourService $courierTours=null)
+    public function __construct(private readonly EmailVerificationService $emailVerificationService,private readonly ?\App\Services\CourierTourService $courierTours=null,private readonly ?\App\Services\DeliveryWorkflowMode $deliveryMode=null)
     {
     }
 
@@ -32,7 +32,7 @@ final class AccountController extends Controller
         }
 
         $courierAccess=false;
-        try {if($this->courierTours!==null){$this->courierTours->identity();$courierAccess=true;}}catch(\Throwable){}
+        try {if($this->courierTours!==null){$this->courierTours->identity();$courierAccess=$this->deliveryMode?->isManual()?$this->courierTours->hasOpenTourForCurrentCourier():true;}}catch(\Throwable){}
         $this->render('account/dashboard', [
             'courierAccess'=>$courierAccess,
             'title' => 'Mon compte | Tout y est',

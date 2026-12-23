@@ -11,7 +11,7 @@ use Throwable;
 /** HTML/POST/redirect : les identités ne sont jamais fournies par les formulaires Livreur. */
 final class CourierTourController extends Controller
 {
-    public function __construct(private readonly ?CourierTourService $tours,private readonly AdminAccessService $admin,private readonly Request $request) {}
+    public function __construct(private readonly ?CourierTourService $tours,private readonly AdminAccessService $admin,private readonly Request $request,private readonly ?\App\Services\DeliveryWorkflowMode $deliveryMode=null) {}
     public function index(): void {$this->show(false);}
     public function remittances(): void {$this->show(true);}
     public function start(): void {$this->post('start');}
@@ -26,6 +26,11 @@ final class CourierTourController extends Controller
         try {
             if($this->request->method()!=='GET')throw new DomainException('Méthode non autorisée.',405);
             if(!$this->tours)throw new DomainException('Service indisponible.',503);
+            if($this->deliveryMode?->isManual()) {
+                if($admin) {
+                    if(!$this->tours->hasPendingRemittances())throw new DomainException('Les tournées sont suspendues en mode manuel.',404);
+                } elseif(!$this->tours->hasOpenTourForCurrentCourier()) throw new DomainException('Les tournées sont suspendues en mode manuel.',404);
+            }
             $data=$admin?['remittances'=>$this->tours->remittances($this->admin)]:$this->tours->page();
             $data['activeParcel']=null;$data['activeTour']=null;
             // L'URL ne choisit qu'une vue parmi les colis déjà filtrés par l'identité serveur.
@@ -48,6 +53,10 @@ final class CourierTourController extends Controller
             if(!$this->request->isPost())throw new DomainException('Méthode non autorisée.',405);
             if(!$this->tours)throw new DomainException('Service indisponible.',503);
             if(in_array($action,['remit','link'],true))$this->admin->requireCurrentAdmin();else $this->tours->identity();
+            if($this->deliveryMode?->isManual()) {
+                $grandfathered=$action==='remit'||(in_array($action,['start','outcome','returned'],true)&&$this->tours->hasOpenTourForCurrentCourier());
+                if(!$grandfathered)throw new DomainException('Cette action est suspendue en mode livraison manuelle.',404);
+            }
             $input=$this->request->postParameters();
             if(!CsrfMiddleware::isValid($input['_token']??null))throw new DomainException('Session expirée. Rechargez la page.',419);
             $keys=match($action){'start'=>['tournee','version'],'outcome'=>['tentative','resultat','motif','commentaire'],'returned'=>['tournee'],'remit'=>['tournee','montants','mode','motif'],'link'=>['livreur','compte']};

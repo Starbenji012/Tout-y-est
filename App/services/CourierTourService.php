@@ -10,7 +10,7 @@ use Throwable;
 /** Un verrou court commun protège affectation, manifeste, retour et cash. Aucun accès réseau sous verrou. */
 final class CourierTourService
 {
-    public function __construct(private readonly PDO $db) {}
+    public function __construct(private readonly PDO $db,private readonly ?DeliveryWorkflowMode $deliveryMode=null) {}
 
     public function installed(): bool
     {
@@ -43,6 +43,7 @@ final class CourierTourService
     /** Appel sous verrou, après préparation ou disponibilité/retour. Jamais depuis un GET. */
     public function dispatch(?int $actor): void
     {
+        if($this->deliveryMode?->isManual())return;
         if (!$this->db->inTransaction()) throw new \LogicException('Transaction requise.');
         $pending=$this->db->query("SELECT c.id_commande,l.id_livraison FROM commande c JOIN livraison l ON l.id_commande=c.id_commande
             WHERE c.statut='en_preparation' AND l.statut='en_preparation' AND l.id_livreur IS NULL
@@ -251,6 +252,30 @@ final class CourierTourService
         return $this->db->query("SELECT t.id_tournee,t.nom_livreur_snapshot,k.devise,SUM(k.montant) AS montant,COUNT(*) AS livraisons
             FROM tournee t JOIN tentative_livraison a ON a.id_tournee=t.id_tournee JOIN collecte_cash k ON k.id_tentative=a.id_tentative
             WHERE t.statut='retour_termine' AND k.date_remise IS NULL GROUP BY t.id_tournee,t.nom_livreur_snapshot,k.devise ORDER BY t.id_tournee")->fetchAll();
+    }
+
+    /** Travail ancien conservé lors du mode manuel : seules les tournées déjà ouvertes restent accessibles. */
+    public function hasOpenTourForCurrentCourier(): bool
+    {
+        $courier=$this->identity();
+        $q=$this->db->prepare("SELECT 1 FROM tournee WHERE id_livreur=? AND statut IN ('chargement','en_cours') LIMIT 1");
+        $q->execute([$courier['id_livreur']]);
+        return (bool)$q->fetchColumn();
+    }
+
+    /** Les remises déjà collectées restent traitables même après suspension des tournées. */
+    public function hasPendingRemittances(): bool
+    {
+        if(!$this->installed())return false;
+        return (bool)$this->db->query("SELECT 1 FROM tournee t JOIN tentative_livraison a ON a.id_tournee=t.id_tournee JOIN collecte_cash k ON k.id_tentative=a.id_tentative WHERE t.statut='retour_termine' AND k.date_remise IS NULL LIMIT 1")->fetchColumn();
+    }
+
+    public function hasOpenAttemptForOrder(int $orderId): bool
+    {
+        if(!$this->installed())return false;
+        $q=$this->db->prepare('SELECT 1 FROM tentative_livraison a JOIN livraison l ON l.id_livraison=a.id_livraison JOIN tournee t ON t.id_tournee=a.id_tournee WHERE l.id_commande=? AND a.date_cloture IS NULL AND t.statut IN (\'chargement\',\'en_cours\') LIMIT 1');
+        $q->execute([$orderId]);
+        return (bool)$q->fetchColumn();
     }
 
     /** Association explicite à un compte existant : l'adresse e-mail n'est jamais une preuve d'identité seule. */
