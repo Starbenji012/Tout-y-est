@@ -15,6 +15,7 @@ $verificationTarget = is_array(\App\Core\Session::get('user')) ? '/compte' : '/c
 ?>
 
 <section class="account-verification-result" aria-labelledby="verification-result-title">
+    <?php require dirname(__DIR__) . '/components/checkout-resume.php'; ?>
     <div class="container">
         <article class="empty-state" data-motion="section">
             <div class="empty-state__illustration" aria-hidden="true"><i data-lucide="<?= $verificationIcon ?>"></i></div>

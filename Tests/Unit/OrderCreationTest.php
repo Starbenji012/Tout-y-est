@@ -70,7 +70,10 @@ try {
         ob_start(); $controller->create(); return json_decode((string) ob_get_clean(), true, 512, JSON_THROW_ON_ERROR);
     };
     $input=['_creation_key'=>$key,'_token'=>App\Middleware\CsrfMiddleware::token(),'user_id'=>2,'total'=>'0','stock'=>'999','taux'=>'1','statut'=>'payee'];
-    App\Core\Session::set('_checkout_creation_keys', [$key=>1]); App\Core\Session::set('_checkout_delivery', $draft+['userId'=>1,'addressId'=>1]);
+    $contextId = App\Services\CheckoutContext::create(1);
+    $flow = App\Services\CheckoutContext::get($contextId, 1);
+    $key = $flow['key']; $input['_creation_key'] = $key; $input['context'] = $contextId;
+    App\Services\CheckoutContext::delivery($contextId, 1, $draft+['userId'=>1,'addressId'=>1,'acceptedQuote'=>App\Services\CheckoutQuote::fingerprint([[1,1,2000]],1,500,'2450')]);
     $call(0,$input); $assert(http_response_code()===401,'Authentification API');
     $call(1,array_replace($input,['_token'=>'bad'])); $assert(http_response_code()===419,'CSRF API');
     $call(1,array_replace($input,['_creation_key'=>str_repeat('a',64)])); $assert(http_response_code()===422,'Clé non émise refusée');

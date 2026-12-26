@@ -23,12 +23,13 @@ const stylesheet = fs.readFileSync(path.join(root, 'Public/assets/css/variant-pi
           <fieldset><legend>Couleur</legend><select data-variant-option data-option-id="1" aria-label="Couleur"><option value="">Choisir Couleur</option><option value="10">Noir</option><option value="11">Blanc</option></select></fieldset>
           <fieldset><legend>Taille</legend><select data-variant-option data-option-id="2" aria-label="Taille"><option value="">Choisir Taille</option><option value="20">S</option><option value="21">M</option></select></fieldset>
           <p data-variant-availability role="status" aria-live="polite"><i data-lucide="circle-check"></i>Sélectionnez les options.</p>
-          <p data-variant-sku hidden></p><input data-quantity-input value="1" max="99"><button data-product-action="cart" disabled>Ajouter</button>
+          <p data-variant-sku hidden></p><input data-quantity-input value="1" max="99"><button data-product-action="cart" disabled>Ajouter</button><button data-product-action="buy-now" disabled>Acheter maintenant</button>
         </article>`;
         window.VariantPicker.initialize(host);
       });
 
       const button = page.locator('[data-product-action="cart"]');
+      const buyButton = page.locator('[data-product-action="buy-now"]');
       const status = page.locator('[data-variant-availability]');
       const sku = page.locator('[data-variant-sku]');
       const select = (color, size) => page.locator('[data-variant-option]').evaluateAll((fields, values) => {
@@ -40,20 +41,24 @@ const stylesheet = fs.readFileSync(path.join(root, 'Public/assets/css/variant-pi
 
       await select('10', '20');
       assert.equal(await button.isEnabled(), true);
+      assert.equal(await buyButton.isEnabled(), true);
       assert.equal(await page.locator('[data-product-card]').getAttribute('data-product-variant-id'), '101');
       assert.equal(await page.locator('[data-variant-price]').innerText(), '$10.00');
       assert.equal(await sku.innerText(), 'SKU : SKU-NOIR-S');
       assert.match(await status.innerText(), /En stock/);
 
       await select('10', '21');
+      assert.equal(await buyButton.isDisabled(), true);
       assert.equal(await button.isDisabled(), true);
       assert.match(await status.innerText(), /n’existe pas/);
 
       await select('11', '21');
+      assert.equal(await buyButton.isDisabled(), true);
       assert.equal(await button.isDisabled(), true);
       assert.match(await status.innerText(), /inactive/);
 
       await select('11', '20');
+      assert.equal(await buyButton.isDisabled(), true);
       assert.equal(await button.isDisabled(), true);
       assert.match(await status.innerText(), /Rupture de stock/);
       assert.equal(await page.locator('[data-product-card]').getAttribute('data-product-variant-id'), '');

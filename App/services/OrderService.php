@@ -25,7 +25,13 @@ final class OrderService
         private readonly MoneyService $money,
     ) {}
 
-    public function create(int $userId, array $draft, string $creationKey): array
+    public function createdForKey(int $userId, string $key): ?int
+    {
+        $order = $this->orders->findByKey($userId, hash('sha256', $key));
+        return $order === null ? null : (int) $order['id_commande'];
+    }
+
+    public function create(int $userId, array $draft, string $creationKey, ?array $selection = null): array
     {
         if ($userId < 1) throw new DomainException('Connectez-vous pour créer une commande.');
         if (!preg_match('/^[a-f0-9]{64}$/D', $creationKey)) throw new DomainException('Clé de création invalide. Rechargez le Checkout.');
@@ -39,9 +45,11 @@ final class OrderService
                 $this->database->commit();
                 return ['id' => (int) $existing['id_commande'], 'reused' => true];
             }
-            $rawLines = $this->cart->lockForUser($userId);
+            if ($selection !== null && (!is_int($selection['variantId'] ?? null) || $selection['variantId'] < 1 || !is_int($selection['productId'] ?? null) || $selection['productId'] < 1 || !is_int($selection['quantity'] ?? null) || $selection['quantity'] < 1 || $selection['quantity'] > 99)) throw new DomainException('Sélection invalide.');
+            $rawLines = $selection === null ? $this->cart->lockForUser($userId) : [['id_variante' => $selection['variantId'], 'quantite' => $selection['quantity']]];
             if ($rawLines === []) throw new DomainException('Votre panier est vide.');
             $pricedLines = $this->priceLines($rawLines);
+            if ($selection !== null && $pricedLines[0]['product_id'] !== $selection['productId']) throw new DomainException('Cette variante ne correspond pas au produit.');
             $source = $draft['address'] ?? [];
             $addressId = (int) ($draft['addressId'] ?? 0);
             if ($addressId > 0) {
@@ -59,11 +67,16 @@ final class OrderService
             // Les sommes doivent rester dans les DECIMAL(12,2) du schéma officiel.
             if ($total > 999999999999) throw new DomainException('Le montant de cette commande dépasse la limite autorisée.');
             $rate = (string) $this->money->configuration()['usd_cdf_rate'];
+            $quotedLines = array_map(fn (array $line): array => [$line['variant_id'], $line['quantity'], $this->money->minor($line['price'])], $pricedLines);
+            $fingerprint = CheckoutQuote::fingerprint($quotedLines, (int) $zone['id_zone_livraison'], $shipping, $rate);
+            if (isset($draft['acceptedQuote']) && $draft['acceptedQuote'] !== $fingerprint) throw new DomainException('Les montants ont changé. Vérifiez le récapitulatif et confirmez à nouveau.', 409);
+            if ($selection !== null && !isset($draft['acceptedQuote'])) throw new DomainException('Confirmez le récapitulatif avant de continuer.');
             $this->money->usdToCdfAtRate($total, $rate);
             $orderId = $this->orders->createWithNumber([
                 'user_id' => $userId,
                 'subtotal' => $this->money->decimal($subtotal), 'shipping' => $this->money->decimal($shipping),
                 'total' => $this->money->decimal($total), 'rate' => $rate, 'key_hash' => hash('sha256', $creationKey),
+                'checkout_origin' => $selection === null ? 'cart' : 'buy_now',
             ]);
             foreach ($pricedLines as $line) {
                 $variantId = $line['variant_id']; $quantity = $line['quantity'];

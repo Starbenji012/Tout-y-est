@@ -14,6 +14,14 @@ $productIsVariable = !empty($product['hasOptions']);
 $productVariantId = $productIsVariable ? '' : (int) ($product['variantId'] ?? $productId);
 $productName = (string) ($product['name'] ?? 'Produit');
 $productUrl = (string) ($product['url'] ?? '/boutique');
+$productCardAuthenticated = is_array(\App\Core\Session::get('user'));
+$productCardAvailable = \App\Models\CatalogVisibility::isActive((string) ($product['productStatus'] ?? ''))
+    && \App\Models\CatalogVisibility::isActive((string) ($product['categoryStatus'] ?? ''))
+    && \App\Models\CatalogVisibility::isActive((string) ($product['variantStatus'] ?? ''))
+    && !empty($product['variantCombinationValid'])
+    && (int) ($product['stock'] ?? 0) > 0
+    && ($product['currencyReference'] ?? null) === 'USD';
+$productCardBuyNowEnabled = $productCardAuthenticated && $productCardAvailable;
 ?>
 
 <article class="product-card" data-product-card data-product-id="<?= htmlspecialchars($productId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-product-variant-id="<?= $productVariantId ?>" data-motion="card" data-motion-delay="<?= (int) ($productCardAnimationDelay ?? 0) ?>">
@@ -76,6 +84,28 @@ $productUrl = (string) ($product['url'] ?? '/boutique');
         ];
         require __DIR__ . '/button.php';
         ?>
+
+        <div class="product-card__purchase-actions">
+            <?php
+            $button = [
+                'label' => 'Acheter maintenant',
+                'variant' => 'outline',
+                'icon' => 'zap',
+                'iconPosition' => 'start',
+                'class' => 'product-card__buy-now',
+                'attributes' => [
+                    'data-product-action' => 'buy-now',
+                    'data-buy-now-opens-quick-view' => $productIsVariable,
+                    'disabled' => !$productCardBuyNowEnabled,
+                    'aria-label' => !$productCardAuthenticated
+                        ? 'Acheter maintenant. Connectez-vous pour acheter directement.'
+                        : 'Acheter maintenant' . (!$productCardAvailable ? '. Indisponible pour le moment.' : ''),
+                ],
+            ];
+            require __DIR__ . '/button.php';
+            ?>
+            <?php if (!$productCardAuthenticated): ?><p class="product-card__buy-now-hint">Connectez-vous pour acheter directement.</p><?php endif; ?>
+        </div>
 
         <?php if ($productCardContext === 'favorites'): ?>
             <?php

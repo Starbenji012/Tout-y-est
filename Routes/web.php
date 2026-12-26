@@ -23,7 +23,7 @@ $authController = new AuthController(
     $favoriteService,
 );
 $cartController = new CartController($cartService, $request);
-$checkoutController = new CheckoutController($checkoutService, $request);
+$checkoutController = new CheckoutController($checkoutService, $request, $orderService);
 $categoryController = new CategoryController($categoryService, $request);
 $homeController = new HomeController($productService);
 $favoriteController = new FavoriteController($favoriteService, $productService, $request);
@@ -109,6 +109,7 @@ return [
     '/reinitialiser-mot-de-passe/appliquer' => [$passwordResetController, 'reset'],
     '/panier' => [$cartController, 'index'],
     '/checkout' => [$checkoutController, 'index'],
+    '/api/checkout/acheter-maintenant' => [$checkoutController, 'buyNow'],
     '/api/checkout/recapitulatif' => [$checkoutController, 'summary'],
     '/api/checkout/livraison' => [$checkoutController, 'delivery'],
     '/boutique' => [$productController, 'index'],

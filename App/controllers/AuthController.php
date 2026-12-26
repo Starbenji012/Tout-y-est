@@ -14,6 +14,9 @@ use App\Services\CartService;
 use App\Services\FavoriteService;
 use App\Services\LoginThrottleService;
 use PDOException;
+use App\Services\CheckoutContext;
+
+require_once dirname(__DIR__) . '/services/CheckoutContext.php';
 
 /** Coordonne les écrans et les actions de connexion et d'inscription. */
 final class AuthController extends Controller
@@ -37,6 +40,19 @@ final class AuthController extends Controller
         }
 
         $input = $this->request->postParameters();
+        $returnInput = is_string($input['return_to'] ?? null) ? $input['return_to'] : '';
+        $returnTo = $this->safeReturnPath($returnInput);
+        if (str_starts_with($returnInput, '/checkout?') && $returnTo === null) {
+            http_response_code(422);
+            $this->renderPage(['Ce parcours a expiré ou ne vous appartient pas. Recommencez depuis le produit.']);
+            return;
+        }
+        $directCheckout = false;
+        if ($returnTo !== null && str_starts_with($returnTo, '/checkout?context=')) {
+            $owner = Session::get('user');
+            $flow = CheckoutContext::get(substr($returnTo, strlen('/checkout?context=')), (int) ($owner['id'] ?? 0));
+            $directCheckout = $flow['origin'] === 'buy_now';
+        }
 
         if (!CsrfMiddleware::isValid($input['_token'] ?? null)) {
             http_response_code(419);
@@ -94,7 +110,7 @@ final class AuthController extends Controller
             Session::set('_email_verification_notice', $verificationStatus);
         }
 
-        if (!Session::get('_cart_fusion_done', false)) {
+        if (!$directCheckout && !Session::get('_cart_fusion_done', false)) {
             $merged = $this->cartService->mergeGuestCart(
                 (int) ($result['user']['id'] ?? 0),
                 (string) ($input['cart_items'] ?? ''),
@@ -125,7 +141,7 @@ final class AuthController extends Controller
             Session::remember();
         }
 
-        $returnTo = $this->safeReturnPath((string) ($input['return_to'] ?? ''));
+        // Le contexte invité survit à la rotation de session et est lié au compte à l'entrée checkout.
         Response::redirect($returnTo ?? '/compte');
     }
 
@@ -185,6 +201,9 @@ final class AuthController extends Controller
     /** Accepte uniquement une destination interne sûre après authentification. */
     private function safeReturnPath(string $path): ?string
     {
+        $user = Session::get('user');
+        $checkoutPath = CheckoutContext::returnPath($path, (int) ($user['id'] ?? 0));
+        if ($checkoutPath !== null) return $checkoutPath;
         if (in_array($path, ['/favoris', '/panier', '/boutique', '/checkout'], true)) return $path;
         return \App\Services\AdminNavigation::safeReturn($path);
     }

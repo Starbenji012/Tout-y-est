@@ -40,7 +40,9 @@ final class PaymentService
             if (!$mode || $mode['statut'] !== 'actif') throw new DomainException('Le paiement en espèces est momentanément indisponible.');
             $paymentId = $payments->createCash($order, (int) $mode['id_mode_paiement']);
             $orders->confirmCash($orderId);
-            (new Cart($this->database))->subtractOrder($userId, (new OrderItem($this->database))->forOrder($orderId));
+            if (($order['origine_checkout'] ?? 'cart') === 'cart') {
+                (new Cart($this->database))->subtractOrder($userId, (new OrderItem($this->database))->forOrder($orderId));
+            }
             $this->database->commit();
             return ['id' => $orderId, 'paymentId' => $paymentId, 'reused' => false];
         } catch (Throwable $error) {

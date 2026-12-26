@@ -1,0 +1,142 @@
+<?php
+declare(strict_types=1);
+
+// Exclusivement une base créée par ce processus, jamais la base de travail.
+$root = dirname(__DIR__, 2);
+require_once $root . '/vendor/autoload.php';
+spl_autoload_register(static function (string $class) use ($root): void {
+    if (!str_starts_with($class, 'App\\')) return;
+    $parts = explode('\\', substr($class, 4)); $parts[0] = strtolower($parts[0]);
+    $file = $root . '/App/' . implode('/', $parts) . '.php';
+    if (is_file($file)) require_once $file;
+});
+use App\Core\{Session, Request};
+use App\Services\{CheckoutContext, CheckoutService, CartService, ProductService, AuthService, OrderService, MoneyService, PaymentService};
+use App\Models\{User, Cart, Product, ProductVariant, DeliveryZone, UserAddress, Order, OrderItem, Delivery, Setting};
+
+$config = require $root . '/Config/database.php';
+if (!in_array($config['host'], ['localhost','127.0.0.1','::1'], true)) throw new RuntimeException('Serveur non local refusé.');
+$db = new PDO('mysql:host='.$config['host'].';port='.$config['port'].';charset=utf8mb4', $config['username'], $config['password'], $config['options']);
+$name = 'tout_y_est_buy_now_test_' . bin2hex(random_bytes(8));
+$db->exec('CREATE DATABASE `'.$name.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+$assert = static function (bool $ok, string $why): void { if (!$ok) throw new RuntimeException($why); };
+$reject = static function (callable $call) use ($assert): void { try { $call(); } catch (DomainException) { return; } $assert(false, 'Refus attendu'); };
+$build = static function (PDO $db): array {
+    $users = new User($db); $cart = new Cart($db); $zones = new DeliveryZone($db); $addresses = new UserAddress($db);
+    $money = new MoneyService(new Setting($db));
+    $checkout = new CheckoutService(new CartService(new ProductService(new Product($db), $money), $cart, $money), new AuthService($users), $users, $addresses, $zones, $money);
+    return [$checkout, new OrderService($db, $users, $cart, new ProductVariant($db), $zones, $addresses, new Order($db), new OrderItem($db), new Delivery($db), $checkout, $money)];
+};
+try {
+    $schema = file_get_contents($root . '/Database/schema.sql');
+    // Test de migration sur un schéma antérieur, avec une commande historique.
+    $schema = str_replace("    origine_checkout ENUM('cart','buy_now') NOT NULL DEFAULT 'cart',", '', $schema);
+    $db->exec(str_replace('tout_y_est', $name, $schema));
+    $db->exec("INSERT INTO utilisateur (id_utilisateur,nom,prenom,email,mot_de_passe,statut,email_verified_at) VALUES (1,'TEST','Alice','alice@example.invalid','unused','actif',NOW()),(2,'TEST','Bob','bob@example.invalid','unused','actif',NOW())");
+    $db->exec("INSERT INTO commande (id_utilisateur,numero_commande,sous_total,frais_livraison,total) VALUES (1,'TEST-HISTORY',0,0,0)");
+    $db->exec(file_get_contents($root . '/Database/migrations/V1_buy_now_origin.sql'));
+    $assert($db->query("SELECT origine_checkout FROM commande WHERE numero_commande='TEST-HISTORY'")->fetchColumn() === 'cart', 'Historique conservé');
+    $db->exec("INSERT INTO categorie (id_categorie,nom,slug,statut) VALUES (1,'TEST','test','actif')");
+    $db->exec("INSERT INTO produit (id_produit,id_categorie,nom,slug,description,statut) VALUES (1,1,'TEST produit','test-produit','TEST','actif')");
+    $db->exec("INSERT INTO variante_produit (id_variante,id_produit,sku,prix_reference,devise_reference,stock,statut) VALUES (1,1,'TEST-BUY',20,'USD',20,'actif')");
+    $db->exec("INSERT INTO panier (id_panier,id_utilisateur) VALUES (1,1)");
+    $db->exec('INSERT INTO ligne_panier (id_panier,id_variante,quantite) VALUES (1,1,5)');
+    $db->exec("INSERT INTO zone_livraison (id_zone_livraison,nom,frais_reference,devise_reference,statut) VALUES (1,'TEST zone',5,'USD','actif')");
+    $db->exec("INSERT INTO mode_paiement (nom,statut) VALUES ('Espèces à la livraison','actif') ON DUPLICATE KEY UPDATE statut='actif'");
+    [$checkout, $orders] = $build($db);
+    $selection = ['productId'=>1,'variantId'=>1,'quantity'=>2];
+    $address = ['nom_destinataire'=>'TEST','prenom_destinataire'=>'Alice','telephone'=>'+243812345678','commune'=>'TEST','adresse'=>'TEST adresse','id_zone_livraison'=>1];
+    $basketBefore = $db->query('SELECT * FROM ligne_panier')->fetchAll();
+    $assert($checkout->directCart($selection)['count'] === 2, 'Sélection seule');
+    foreach ([['quantity'=>0],['quantity'=>100],['quantity'=>'2'],['variantId'=>999],['productId'=>2]] as $bad) $reject(fn () => $checkout->directCart(array_replace($selection, $bad)));
+    Session::start();
+    $guest = CheckoutContext::create(0, $selection);
+    Session::regenerate();
+    $assert(CheckoutContext::get($guest, 0)['selection'] === $selection, 'Rotation session conserve la sélection');
+    CheckoutContext::get($guest, 1, true);
+    $reject(fn () => CheckoutContext::get($guest, 2));
+    $reject(fn () => CheckoutContext::get($guest, 0));
+    $cartFlow = CheckoutContext::create(1);
+    $other = CheckoutContext::create(1, array_replace($selection, ['quantity'=>1]));
+    $quote = $checkout->fingerprint($checkout->summary(1, 1, $selection));
+    $draft = ['userId'=>1,'address'=>$address,'addressId'=>0,'acceptedQuote'=>$quote];
+    CheckoutContext::delivery($guest, 1, $draft);
+    CheckoutContext::delivery($cartFlow, 1, ['address'=>['adresse'=>'AUTRE']]);
+    $assert(CheckoutContext::get($guest, 1)['draft'] === $draft && CheckoutContext::get($other, 1)['draft'] === null, 'Trois onglets isolés');
+    $foreign = CheckoutContext::create(2, $selection);
+    $completed = CheckoutContext::create(1, $selection);
+    $completedKey = CheckoutContext::get($completed, 1)['key'];
+    CheckoutContext::complete($completed, 1);
+    $resumeIds = array_keys(CheckoutContext::resumable(1));
+    $assert(!in_array($completed, $resumeIds, true) && !in_array($foreign, $resumeIds, true), 'Termine et autre compte absents de la reprise.');
+    $assert(CheckoutContext::get($completed, 1)['key'] === $completedKey, 'Clé idempotente conservée après masquage du parcours terminé.');
+    $contexts = Session::get('_checkout_contexts');
+    $invalid = bin2hex(random_bytes(24));
+    $contexts[$invalid] = ['userId'=>1,'expires'=>time()+60,'origin'=>'buy_now','selection'=>['variantId'=>1], 'key'=>'invalid','draft'=>null,'quotes'=>[]];
+    Session::set('_checkout_contexts', $contexts);
+    $assert(!in_array($invalid, array_keys(CheckoutContext::resumable(1)), true), 'Parcours invalide absent de la reprise.');
+    $key = CheckoutContext::get($guest, 1)['key'];
+    $assert($key === CheckoutContext::get($guest, 1)['key'], 'Clé stable au rechargement');
+    $assert(CheckoutContext::returnPath('/checkout?context='.$guest, 1) !== null && CheckoutContext::returnPath('//evil.invalid', 1) === null, 'Retour strictement interne');
+
+    $controller = new App\Controllers\CheckoutController($checkout, new Request(), $orders);
+    $call = static function (object $controller, string $method, array $input): array {
+        $_SERVER['REQUEST_METHOD']='POST'; $_POST=$input; ob_start(); $controller->$method(); return json_decode((string) ob_get_clean(), true, 512, JSON_THROW_ON_ERROR);
+    };
+    Session::set('user', ['id'=>1]);
+    $call($controller, 'buyNow', $selection + ['_token'=>'bad']); $assert(http_response_code()===419,'POST CSRF');
+    $_SERVER['REQUEST_METHOD']='GET'; ob_start(); $controller->buyNow(); ob_end_clean(); $assert(http_response_code()===405,'GET interdit');
+    $token = App\Middleware\CsrfMiddleware::token();
+    $buy = $call($controller, 'buyNow', $selection + ['_token'=>$token]); $assert(isset($buy['url']), 'Création contexte POST');
+    $quoteToken = CheckoutContext::quote($guest, 1, $quote);
+    $input = $address + ['_token'=>$token,'context'=>$guest,'_quote'=>$quoteToken];
+    $result = $call($controller, 'delivery', $input); $assert($result['success'], 'Livraison contextuelle');
+    $call($controller, 'delivery', array_replace($input, ['context'=>'invalid'])); $assert(http_response_code()===422,'Contexte invalide refusé');
+    $db->exec('UPDATE variante_produit SET prix_reference=21');
+    $result = $call($controller, 'delivery', $input); $assert(http_response_code()===409 && isset($result['summary']['quote']), 'Nouvelle confirmation du prix');
+    $reject(fn () => $orders->create(1, $draft, $key, $selection));
+    $db->exec('UPDATE variante_produit SET prix_reference=20');
+    $db->exec('UPDATE zone_livraison SET frais_reference=6');
+    $reject(fn () => $orders->create(1, $draft, $key, $selection));
+    $db->exec('UPDATE zone_livraison SET frais_reference=5');
+    $db->exec('UPDATE variante_produit SET stock=1');
+    $reject(fn () => $orders->create(1, $draft, $key, $selection));
+    $db->exec('UPDATE variante_produit SET stock=20');
+    $db->exec('UPDATE utilisateur SET email_verified_at=NULL WHERE id_utilisateur=1');
+    $reject(fn () => $orders->create(1, $draft, $key, $selection));
+    $db->exec('UPDATE utilisateur SET email_verified_at=NOW() WHERE id_utilisateur=1');
+    $orderController = new App\Controllers\OrderController($orders, new Request());
+    $orderInput = ['_token'=>$token,'context'=>$guest,'_creation_key'=>$key,'variantId'=>999,'quantity'=>99,'origine_checkout'=>'cart','total'=>0];
+    $call($orderController, 'create', array_replace($orderInput, ['context'=>'invalid']));
+    $assert(http_response_code()===422,'Création sans contexte valide refusée');
+    $createdResponse = $call($orderController, 'create', $orderInput);
+    $assert(!empty($createdResponse['success']), 'API achat direct, sélection navigateur ignorée');
+    $created = ['id'=>(int) substr($createdResponse['url'], strrpos($createdResponse['url'],'=')+1)];
+    $retry = $orders->create(1, $draft, $key, $selection);
+    $assert($retry['reused'] && $created['id']===$retry['id'], 'Création idempotente');
+    $assert((int)$db->query('SELECT stock FROM variante_produit')->fetchColumn()===18, 'Une seule réservation');
+    $assert($db->query('SELECT origine_checkout FROM commande WHERE id_commande='.(int)$created['id'])->fetchColumn()==='buy_now','Origine persistée');
+    $payment = new PaymentService($db);
+    $payment->confirmCash(1, $created['id']);
+    $assert($payment->confirmCash(1, $created['id'])['reused'], 'Confirmation cash idempotente');
+    $assert($db->query('SELECT * FROM ligne_panier')->fetchAll()===$basketBefore,'Panier intégralement préservé, même variante');
+    $assert((int)$db->query('SELECT COUNT(*) FROM paiement')->fetchColumn()===1,'Un seul paiement');
+    $assert($orders->createdForKey(1,$key)===$created['id'],'Reprise après réponse perdue');
+    // Même moteur pour le panier classique : son nettoyage reste actif.
+    $cartOrder = $orders->create(1, ['address'=>$address], bin2hex(random_bytes(32)));
+    $payment->confirmCash(1,$cartOrder['id']);
+    $assert((int)$db->query('SELECT COUNT(*) FROM ligne_panier')->fetchColumn()===0,'Nettoyage classique conservé');
+    $direct = $orders->create(1,$draft,bin2hex(random_bytes(32)),$selection);
+    $db->exec('UPDATE commande SET reservation_expire_at=DATE_SUB(NOW(),INTERVAL 1 MINUTE) WHERE id_commande='.(int)$direct['id']);
+    $reject(fn () => $payment->confirmCash(1,$direct['id']));
+    $assert($orders->releaseReservation($direct['id']) && !$orders->releaseReservation($direct['id']), 'Restitution unique après abandon');
+    $contexts=Session::get('_checkout_contexts'); $contexts[$other]['expires']=time()-1; Session::set('_checkout_contexts',$contexts);
+    $reject(fn () => CheckoutContext::get($other,1));
+    $assert(CheckoutContext::returnPath('/checkout?context='.$other,1)===null,'Retour expiré refusé');
+    echo "BUY_NOW_OK (migration, isolation, CSRF, prix/frais, stock, email, idempotence, paiement, panier, expiration).\n";
+} finally {
+    if (session_status() === PHP_SESSION_ACTIVE) session_destroy();
+    if ($db->inTransaction()) $db->rollBack();
+    if (!preg_match('/^tout_y_est_buy_now_test_[a-f0-9]{16}$/D',$name)) throw new RuntimeException('Nettoyage refusé');
+    $db->exec('DROP DATABASE `'.$name.'`');
+}

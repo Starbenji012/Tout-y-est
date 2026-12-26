@@ -68,6 +68,7 @@ $productCharacteristics = $product['characteristics'] ?? [];
                         <button type="button" aria-label="Augmenter la quantité" data-quantity-change="1"><i data-lucide="plus" aria-hidden="true"></i></button>
                     </div>
                     <?php $button = ['label' => 'Ajouter au panier', 'variant' => 'primary', 'icon' => 'shopping-cart', 'iconPosition' => 'start', 'attributes' => ['data-product-action' => 'cart', 'data-product-name' => $productName, 'disabled' => $productIsVariable || $productStock === 0]]; require dirname(__DIR__) . '/components/button.php'; ?>
+                    <?php $button = ['label' => 'Acheter maintenant', 'variant' => 'outline', 'attributes' => ['data-product-action' => 'buy-now', 'disabled' => $productIsVariable || $productStock <= 0 || ($product['currencyReference'] ?? null) !== 'USD']]; require dirname(__DIR__) . '/components/button.php'; ?>
                     <button class="btn btn-outline" type="button" data-product-action="favorite" aria-pressed="false"><i data-lucide="heart" aria-hidden="true"></i>Favoris</button>
                 </div>
 

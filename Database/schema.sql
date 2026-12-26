@@ -257,6 +257,7 @@ CREATE TABLE commande (
     taux_usd_cdf DECIMAL(12, 4) NULL,
     total_paiement DECIMAL(18, 2) NULL,
     cle_idempotence CHAR(64) NULL,
+    origine_checkout ENUM('cart','buy_now') NOT NULL DEFAULT 'cart',
     reservation_expire_at DATETIME NULL,
     stock_restitue_at DATETIME NULL,
     CONSTRAINT pk_commande PRIMARY KEY (id_commande),

@@ -70,6 +70,7 @@ $quickViewMainIndex = $quickViewMainIndex === false ? 0 : $quickViewMainIndex;
                     <button type="button" aria-label="Augmenter la quantité" data-quantity-change="1"><i data-lucide="plus" aria-hidden="true"></i></button>
                 </div>
                 <?php $button = ['label' => 'Ajouter au panier', 'variant' => 'primary', 'icon' => 'shopping-cart', 'iconPosition' => 'start', 'attributes' => ['data-product-action' => 'cart', 'data-product-name' => $quickViewName, 'disabled' => $quickViewIsVariable || $quickViewStock === 0]]; require __DIR__ . '/button.php'; ?>
+                <?php $button = ['label' => 'Acheter maintenant', 'variant' => 'outline', 'attributes' => ['data-product-action' => 'buy-now', 'disabled' => $quickViewIsVariable || $quickViewStock <= 0 || ($quickViewProduct['currencyReference'] ?? null) !== 'USD']]; require __DIR__ . '/button.php'; ?>
             </div>
             <div class="quick-view__actions">
                 <button class="btn btn-outline" type="button" data-product-action="favorite" aria-pressed="false"><i data-lucide="heart" aria-hidden="true"></i>Favoris</button>

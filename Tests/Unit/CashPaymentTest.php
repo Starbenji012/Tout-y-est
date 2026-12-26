@@ -104,7 +104,7 @@ try {
     $order=$orders->find($pending);$order['reservation_remaining_seconds']=120;$order['totalFormatted']='$45.00';$order['cdfFormatted']='110 250 FC';
     $lines=(new App\Models\OrderItem($db))->forOrder($pending);$delivery=(new App\Models\Delivery($db))->forOrder($pending);$cashAvailable=true;$csrfToken=App\Middleware\CsrfMiddleware::token();
     ob_start();require $root.'/App/views/checkout/payment.php';$html=ob_get_clean();
-    $assert(substr_count($html,'type="radio"')===1 && substr_count($html,'aria-disabled="true"')===2 && str_contains($html,'data-cash-submit'), 'Cash seul sélectionnable, providers désactivés');
+    $assert(substr_count($html,'type="radio"')===1 && str_contains($html,'value="cash" required checked') && !str_contains($html,'aria-disabled="true"') && str_contains($html,'data-cash-submit'), 'Espèces seules présélectionnées et confirmables');
     $cashAvailable=false;ob_start();require $root.'/App/views/checkout/payment.php';$html=ob_get_clean();$assert(!str_contains($html,'type="radio"'), 'Mode inactif non sélectionnable');
     // Confirmation et expiration utilisent bien les services réels sur deux connexions.
     foreach ([false,true] as $expired) {

@@ -42,7 +42,7 @@ $status = match ($order['statut']) {
                 <input type="hidden" name="_token" value="<?= $escape($csrfToken ?? '') ?>">
                 <input type="hidden" name="commande" value="<?= (int) ($order['id_commande'] ?? 0) ?>">
                 <div class="payment-method-list" role="group" aria-label="Moyens de paiement">
-                    <?php foreach ([['label' => 'Espèces à la livraison', 'icon' => 'banknote'], ['label' => 'Orange Money', 'icon' => 'smartphone'], ['label' => 'Illicocash', 'icon' => 'wallet']] as $paymentMethod) require dirname(__DIR__) . '/components/payment-method.php'; ?>
+                    <?php $paymentMethod = ['label' => 'Espèces à la livraison', 'icon' => 'banknote']; require dirname(__DIR__) . '/components/payment-method.php'; ?>
                 </div>
                 <div class="checkout-payment-methods__footer"><i data-lucide="info" aria-hidden="true"></i><p id="payment-unavailable"><?= !empty($cashAvailable) ? 'Vous réglerez votre commande en espèces à la livraison. Aucun montant n’est encaissé maintenant.' : 'Le paiement en espèces est momentanément indisponible.' ?></p></div>
                 <p role="alert" data-cash-error></p>

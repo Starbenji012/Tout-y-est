@@ -36,6 +36,10 @@ try {
     $model=new App\Models\Order($db);$items=new App\Models\OrderItem($db);$deliveries=new App\Models\Delivery($db);
     $money=new App\Services\MoneyService(new App\Models\Setting($db));
     $service=new App\Services\CustomerOrderService($model,$items,$deliveries,$money,new App\Services\ProductService(new App\Models\Product($db),$money));
+    $userModel=new App\Models\User($db);$cartModel=new App\Models\Cart($db);$zoneModel=new App\Models\DeliveryZone($db);$addressModel=new App\Models\UserAddress($db);
+    $checkoutLifecycle=new App\Services\CheckoutService(new App\Services\CartService(new App\Services\ProductService(new App\Models\Product($db),$money),$cartModel,$money),new App\Services\AuthService($userModel),$userModel,$addressModel,$zoneModel,$money);
+    $orderLifecycle=new App\Services\OrderService($db,$userModel,$cartModel,new App\Models\ProductVariant($db),$zoneModel,$addressModel,$model,$items,$deliveries,$checkoutLifecycle,$money);
+    $resumableService=new App\Services\CustomerOrderService($model,$items,$deliveries,$money,new App\Services\ProductService(new App\Models\Product($db),$money),$orderLifecycle);
     $make=static function(int $user,string $number,string $date,string $status)use($db,$model,$items,$deliveries):int {
         $id=$model->create(['user_id'=>$user,'number'=>$number,'subtotal'=>'40.00','shipping'=>'5.00','total'=>'45.00','rate'=>'2450','key_hash'=>hash('sha256',random_bytes(32))]);
         $q=$db->prepare('UPDATE commande SET date_commande=?,statut=? WHERE id_commande=?');$q->execute([$date,$status,$id]);
@@ -135,7 +139,32 @@ try {
     ob_start();$controller->index();$filteredRoute=ob_get_clean();
     $assert(http_response_code()===200 && str_contains($filteredRoute,'TYE-TEST-CASH') && !str_contains($filteredRoute,'TYE-BOB-PRIVATE'),'Controller transmet la période, jamais une identité cliente');
     $p=proc_open([PHP_BINARY,__FILE__,'guest'],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);fclose($pipes[0]);$guest=stream_get_contents($pipes[1]);$err=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);$assert(proc_close($p)===0 && str_contains($guest,'STATUS=303'),'Authentification obligatoire : '.$err);
-    echo "CUSTOMER_ORDERS_OK (isolation, ordre, snapshots, statuts, cash, paiement, état vide, pagination, sécurité).\n";
+    $cartPending=$make(1,'TYE-PENDING-CART','2026-05-01 10:00:00','en_attente_paiement');
+    $directPending=$make(1,'TYE-PENDING-DIRECT','2026-05-02 10:00:00','en_attente_paiement');
+    $db->exec("UPDATE commande SET origine_checkout='buy_now' WHERE numero_commande='TYE-PENDING-DIRECT'");
+    $cartDetail=$resumableService->detail(1,$cartPending);$directDetail=$resumableService->detail(1,$directPending);
+    $assert($cartDetail['order']['canResumePayment'] && $directDetail['order']['canResumePayment'],'Reprise autorisée pour panier et Acheter maintenant tant que la réservation est active');
+    extract($cartDetail);ob_start();require $root.'/App/views/account/order-detail.php';$resumeHtml=ob_get_clean();
+    $assert(str_contains($resumeHtml,'Finaliser ma commande') && str_contains($resumeHtml,'/checkout/paiement?commande='.$cartPending),'Reprise vers le paiement de la même commande');
+    $db->exec('UPDATE variante_produit SET stock=18 WHERE id_variante=1');
+    $expiredPending=$make(1,'TYE-PENDING-EXPIRED','2026-05-03 10:00:00','en_attente_paiement');
+    $db->exec("UPDATE commande SET reservation_expire_at=DATE_SUB(NOW(),INTERVAL 1 MINUTE) WHERE id_commande=$expiredPending");
+    $expiredDetail=$resumableService->detail(1,$expiredPending);
+    $assert($model->find($expiredPending)['statut']==='expiree' && !$expiredDetail['order']['canResumePayment'] && $expiredDetail['order']['canRestartPurchase'],'Détail client applique l’expiration existante et propose de recommencer');
+    $assert((int)$db->query('SELECT stock FROM variante_produit WHERE id_variante=1')->fetchColumn()===20,'Expiration restitue le stock une seule fois');
+    $again=$resumableService->detail(1,$expiredPending);
+    $assert($again['order']['status']==='Expirée' && (int)$db->query('SELECT stock FROM variante_produit WHERE id_variante=1')->fetchColumn()===20,'Nouvelle consultation ne restitue pas le stock une seconde fois');
+    extract($expiredDetail);ob_start();require $root.'/App/views/account/order-detail.php';$expiredHtml=ob_get_clean();
+    $assert(str_contains($expiredHtml,'Recommencer mon achat') && !str_contains($expiredHtml,'Finaliser ma commande'),'Commande expirée : reprise de paiement absente');
+    $assert(str_contains($expiredHtml,'délai de réservation de 30 minutes') && str_contains($expiredHtml,'Aucun montant n’a été encaissé'),'Motif d’expiration et absence d’encaissement explicités');
+    $expiredPaid=$make(1,'TYE-EXPIRED-PAID-HISTORY','2026-05-04 10:00:00','expiree');
+    $paidInsert=$db->prepare("INSERT INTO paiement(id_commande,id_mode_paiement,montant,statut) VALUES(?,?,45,'paye')");$paidInsert->execute([$expiredPaid,$mode['id_mode_paiement']]);
+    $paidExpiredDetail=$resumableService->detail(1,$expiredPaid);
+    $assert($paidExpiredDetail['order']['paymentCollected'],'Un paiement enregistré comme payé est reconnu comme encaissé');
+    extract($paidExpiredDetail);ob_start();require $root.'/App/views/account/order-detail.php';$paidExpiredHtml=ob_get_clean();
+    $assert(!str_contains($paidExpiredHtml,'Aucun montant n’a été encaissé'),'Ne pas nier un encaissement historique enregistré');
+    foreach([$cash,$cancelled] as $closedId)$assert(!$resumableService->detail(1,$closedId)['order']['canResumePayment'],'Commande confirmée ou annulée non reprise');
+    echo "CUSTOMER_ORDERS_OK (isolation, ordre, snapshots, statuts, cash, reprise paiement, expiration idempotente, état vide, pagination, sécurité).\n";
 } finally {
     if($db->inTransaction())$db->rollBack();
     if(!preg_match('/^tout_y_est_customer_orders_test_[a-f0-9]{16}$/D',$name))throw new RuntimeException('Nettoyage refusé');

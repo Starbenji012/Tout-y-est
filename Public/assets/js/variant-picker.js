@@ -47,6 +47,7 @@
     );
     const complete = selects.length > 0 && selects.every((select) => select.value !== "");
     const addButton = root.querySelector('[data-product-action="cart"]');
+    const buyButton = root.querySelector('[data-product-action="buy-now"]');
     const quantity = root.querySelector("[data-quantity-input]");
     const price = root.querySelector("[data-variant-price]");
     const oldPrice = root.querySelector("[data-variant-old-price]");
@@ -55,6 +56,7 @@
 
     root.dataset.productVariantId = "";
     if (addButton) addButton.disabled = true;
+    if (buyButton) buyButton.disabled = true;
     if (sku) {
       sku.textContent = "";
       sku.hidden = true;
@@ -129,6 +131,7 @@
 
     root.dataset.productVariantId = String(variant.id);
     if (addButton) addButton.disabled = false;
+    if (buyButton) buyButton.disabled = false;
     const stockMessage = variant.stock <= 5
       ? `Plus que ${variant.stock} disponible${variant.stock > 1 ? "s" : ""}`
       : "En stock";

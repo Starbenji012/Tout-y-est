@@ -25,7 +25,8 @@ final class Order
 
     public function create(array $data): int
     {
-        $query = $this->database->prepare("INSERT INTO commande (id_utilisateur, numero_commande, statut, sous_total, frais_livraison, total, devise_reference, taux_usd_cdf, cle_idempotence, reservation_expire_at) VALUES (:user_id, :number, 'en_attente_paiement', :subtotal, :shipping, :total, 'USD', :rate, :key_hash, DATE_ADD(NOW(), INTERVAL 30 MINUTE))");
+        $data['checkout_origin'] ??= 'cart';
+        $query = $this->database->prepare("INSERT INTO commande (id_utilisateur, numero_commande, statut, sous_total, frais_livraison, total, devise_reference, taux_usd_cdf, cle_idempotence, reservation_expire_at, origine_checkout) VALUES (:user_id, :number, 'en_attente_paiement', :subtotal, :shipping, :total, 'USD', :rate, :key_hash, DATE_ADD(NOW(), INTERVAL 30 MINUTE), :checkout_origin)");
         $query->execute($data);
         return (int) $this->database->lastInsertId();
     }
@@ -110,6 +111,8 @@ final class Order
         // Un paiement encaissé prime sur une tentative ultérieure échouée.
         return "SELECT c.id_commande, c.numero_commande, c.date_commande, c.statut,
             c.sous_total, c.frais_livraison, c.total, c.devise_reference, c.taux_usd_cdf,
+            c.reservation_expire_at, c.stock_restitue_at,
+            (c.reservation_expire_at IS NOT NULL AND c.reservation_expire_at > NOW() AND c.stock_restitue_at IS NULL) AS reservation_active,
             p.statut AS paiement_statut, m.nom AS paiement_mode
             FROM commande c
             LEFT JOIN paiement p ON p.id_paiement = (SELECT pp.id_paiement FROM paiement pp

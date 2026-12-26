@@ -18,6 +18,7 @@ $verificationMessage = $emailVerificationNotice !== null
 
 <section class="account-dashboard" aria-labelledby="account-dashboard-title">
     <div class="container account-dashboard__container">
+        <?php require dirname(__DIR__) . '/components/checkout-resume.php'; ?>
         <header class="account-dashboard__welcome" data-motion="section">
             <div class="account-dashboard__avatar">
                 <?php $avatarName = $accountUser['name'] ?? ''; $avatarSize = 'large'; require dirname(__DIR__) . '/components/user-avatar.php'; ?>

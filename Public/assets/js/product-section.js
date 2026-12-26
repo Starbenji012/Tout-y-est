@@ -139,6 +139,28 @@
     }
   };
 
+  const buyNow = async (button, card) => {
+    if (button.disabled) return;
+    const quantity = Number(card.querySelector('[data-quantity-input]')?.value ?? 1);
+    const variantId = Number(card.dataset.productVariantId);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99 || !Number.isInteger(variantId) || variantId < 1) {
+      notify('Sélectionnez une version et une quantité valide.', 'error'); return;
+    }
+    button.disabled = true; button.setAttribute('aria-busy', 'true');
+    let leaving = false;
+    try {
+      const body = new FormData();
+      body.set('_token', document.querySelector('meta[name="csrf-token"]')?.content || '');
+      body.set('productId', card.dataset.productId);
+      body.set('variantId', String(variantId)); body.set('quantity', String(quantity));
+      const response = await fetch('/api/checkout/acheter-maintenant', {method: 'POST', body, headers: {Accept: 'application/json'}});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Achat indisponible.');
+      leaving = true; window.location.assign(result.url);
+    } catch (error) { notify(error.message || 'Achat indisponible. Réessayez.', 'error'); }
+    finally { if (!leaving) button.disabled = false; button.removeAttribute('aria-busy'); }
+  };
+
   // Ferme l'aperçu une seule fois, après son animation de sortie.
   const closeQuickView = (dialog) => {
     if (!dialog?.open || dialog.dataset.closing === "true") {
@@ -266,6 +288,12 @@
       toggleFavorite(actionButton, productCard);
     } else if (action === "cart") {
       confirmCart(actionButton, productCard);
+    } else if (action === "buy-now") {
+      if (actionButton.hasAttribute("data-buy-now-opens-quick-view")) {
+        openQuickView(productCard.dataset.productId, actionButton);
+      } else {
+        buyNow(actionButton, productCard);
+      }
     } else if (action === "quick-view") {
       openQuickView(productCard.dataset.productId, actionButton);
     }

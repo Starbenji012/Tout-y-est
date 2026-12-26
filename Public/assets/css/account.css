@@ -59,6 +59,63 @@
     var(--color-background);
 }
 
+.checkout-resume {
+  display: grid;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md);
+  border: var(--border);
+  border-radius: var(--radius-card);
+  background: var(--brand-gray-100);
+  box-shadow: var(--shadow-small);
+}
+
+.checkout-resume__title {
+  margin: 0;
+  font-size: var(--font-size-h4);
+}
+
+.checkout-resume__note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.checkout-resume__list {
+  display: grid;
+  gap: var(--spacing-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checkout-resume__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  padding-top: var(--spacing-sm);
+  border-top: var(--border);
+}
+
+.checkout-resume__details {
+  display: grid;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.checkout-resume__details > span {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.checkout-resume__action { flex: 0 0 auto; }
+
+@media (max-width: 639px) {
+  .checkout-resume__action { width: 100%; }
+}
+
 .account-dashboard__container {
   display: grid;
   gap: var(--spacing-xl);

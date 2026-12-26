@@ -8,7 +8,7 @@ use DomainException;
 /** Historique en lecture seule : aucun recalcul depuis le catalogue ou l'adresse actuelle. */
 final class CustomerOrderService
 {
-    public function __construct(private readonly Order $orders, private readonly OrderItem $items, private readonly Delivery $deliveries, private readonly MoneyService $money, private readonly ?ProductService $products = null) {}
+    public function __construct(private readonly Order $orders, private readonly OrderItem $items, private readonly Delivery $deliveries, private readonly MoneyService $money, private readonly ?ProductService $products = null, private readonly ?OrderService $orderLifecycle = null) {}
 
     public function listing(int $userId, int $page = 1, array $filters = []): array
     {
@@ -44,6 +44,12 @@ final class CustomerOrderService
         $row = $userId > 0 && $orderId > 0 ? $this->orders->findForUser($userId, $orderId) : null;
         // Même refus pour un numéro absent ou appartenant à un autre compte.
         if (!$row) throw new DomainException('Commande introuvable pour ce compte.');
+        // Reuse the authoritative payment path so an expired reservation is released exactly once.
+        if ($this->orderLifecycle !== null && $row['statut'] === 'en_attente_paiement') {
+            $this->orderLifecycle->forUser($userId, $orderId);
+            $row = $this->orders->findForUser($userId, $orderId);
+            if (!$row) throw new DomainException('Commande introuvable pour ce compte.');
+        }
         $lines = [];
         $items = $this->items->forOrder($orderId);
         // Illustration actuelle uniquement : l'ancien nom et les montants ne viennent jamais du catalogue.
@@ -91,7 +97,10 @@ final class CustomerOrderService
             'paymentStatus' => self::paymentStatus($row['paiement_statut'], $row['paiement_mode']),
             'subtotal' => $this->amount($row['sous_total'], $row['devise_reference']), 'shipping' => $this->amount($row['frais_livraison'], $row['devise_reference']),
             'total' => $this->amount($row['total'], $row['devise_reference']), 'cdf' => $cdf,
-            'rate' => $cdf !== null ? (str_contains($row['taux_usd_cdf'], '.') ? rtrim(rtrim($row['taux_usd_cdf'], '0'), '.') : $row['taux_usd_cdf']) : null];
+            'rate' => $cdf !== null ? (str_contains($row['taux_usd_cdf'], '.') ? rtrim(rtrim($row['taux_usd_cdf'], '0'), '.') : $row['taux_usd_cdf']) : null,
+            'paymentCollected' => in_array($row['paiement_statut'], ['paye', 'payee', 'collecte_livreur'], true),
+            'canResumePayment' => $row['statut'] === 'en_attente_paiement' && !empty($row['reservation_active']),
+            'canRestartPurchase' => $row['statut'] === 'expiree' || ($row['statut'] === 'en_attente_paiement' && empty($row['reservation_active']))];
     }
 
     private function amount(string $decimal, ?string $currency): string

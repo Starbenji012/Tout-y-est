@@ -18,6 +18,8 @@
   const zone = form.elements.namedItem('id_zone_livraison');
   const fields = [...fieldsBox.querySelectorAll('input, textarea, select')];
   const initialSummary = summary.innerHTML;
+  const contextId = form.elements.namedItem('context')?.value || '';
+  const quoteInput = form.elements.namedItem('_quote');
   let pending = false, reader, validated = false;
   const closeAddresses = () => { panel.hidden = true; change.setAttribute('aria-expanded', 'false'); };
   const syncSave = () => {
@@ -28,16 +30,17 @@
   const read = async (response) => {
     let result;
     try { result = await response.json(); } catch { throw new Error('Réponse indisponible. Rechargez la page et réessayez.'); }
-    if (!response.ok) { const error = new Error(result.error || 'Impossible de poursuivre.'); error.fields = result.errors || {}; throw error; }
+    if (!response.ok) { const error = new Error(result.error || 'Impossible de poursuivre.'); error.fields = result.errors || {}; error.status = response.status; error.summary = result.summary; throw error; }
     return result;
   };
   const refresh = async (id) => {
     reader?.abort(); summary.innerHTML = initialSummary; summary.removeAttribute('aria-busy');
+    if (quoteInput) quoteInput.value = '';
     if (!id) return;
     const controller = new AbortController(); reader = controller; summary.setAttribute('aria-busy', 'true');
     try {
-      const result = await read(await fetch(`/api/checkout/recapitulatif?zone=${encodeURIComponent(id)}`, {headers: {Accept: 'application/json'}, signal: controller.signal}));
-      if (!controller.signal.aborted) { summary.innerHTML = result.html; window.lucide?.createIcons(); }
+      const result = await read(await fetch(`/api/checkout/recapitulatif?zone=${encodeURIComponent(id)}&context=${encodeURIComponent(contextId)}`, {headers: {Accept: 'application/json'}, signal: controller.signal}));
+      if (!controller.signal.aborted) { summary.innerHTML = result.html; if (quoteInput) quoteInput.value = result.quote; window.lucide?.createIcons(); }
     } catch (error) { if (error.name !== 'AbortError') message.textContent = error.message; }
     finally { if (reader === controller) summary.removeAttribute('aria-busy'); }
   };
@@ -134,6 +137,18 @@
       const result = await read(await fetch(order.action, {method: 'POST', body: orderData, headers: {Accept: 'application/json'}}));
       leaving = true; window.location.assign(result.url);
     } catch (error) {
+      if (error.status === 409) {
+        validated = false;
+        if (error.summary) {
+          summary.innerHTML = error.summary.html;
+          if (quoteInput) quoteInput.value = error.summary.quote;
+          window.lucide?.createIcons();
+        } else {
+          const radio = form.querySelector('[name="address_id"]:checked');
+          const address = radio?.dataset.address ? JSON.parse(radio.dataset.address) : null;
+          await refresh(address ? address.id_zone_livraison : zone.value);
+        }
+      }
       message.textContent = error.message || 'Connexion indisponible. Réessayez avec la même demande.';
       Object.entries(error.fields || {}).forEach(([name, text]) => {
         const field = form.elements.namedItem(name); field?.setAttribute('aria-invalid', 'true');

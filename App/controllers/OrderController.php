@@ -6,6 +6,7 @@ use App\Core\{Controller, Request, Response, Session};
 use App\Middleware\CsrfMiddleware;
 use App\Services\OrderService;
 use App\Services\ProductService;
+use App\Services\CheckoutContext;
 use DomainException;
 use Throwable;
 
@@ -21,15 +22,18 @@ final class OrderController extends Controller
         $input = $this->request->postParameters();
         if (!CsrfMiddleware::isValid($input['_token'] ?? null)) { Response::json(['error' => 'Session expirée. Rechargez la page.'], 419); return; }
         $key = is_string($input['_creation_key'] ?? null) ? $input['_creation_key'] : '';
-        $keys = Session::get('_checkout_creation_keys', []);
-        if (!is_array($keys) || ($keys[$key] ?? null) !== $userId) { Response::json(['error' => 'Clé Checkout invalide. Rechargez la page.'], 422); return; }
         if ($this->orders === null) { Response::json(['error' => 'Création momentanément indisponible.'], 503); return; }
-        $draft = Session::get('_checkout_delivery');
-        if (!is_array($draft) || ($draft['userId'] ?? null) !== $userId) { Response::json(['error' => 'Validez votre livraison avant de continuer.'], 422); return; }
         try {
-            $result = $this->orders->create($userId, $draft, $key);
+            $id = is_string($input['context'] ?? null) ? $input['context'] : '';
+            $flow = CheckoutContext::get($id, $userId);
+            if ($flow['userId'] !== $userId || !hash_equals($flow['key'], $key)) throw new DomainException('Clé Checkout invalide. Rechargez la page.');
+            $draft = $flow['draft'];
+            if (!is_array($draft) || ($draft['userId'] ?? null) !== $userId) throw new DomainException('Validez votre livraison avant de continuer.');
+            if (!is_string($draft['acceptedQuote'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $draft['acceptedQuote'])) throw new DomainException('Confirmez le récapitulatif avant de continuer.');
+            $result = $this->orders->create($userId, $draft, $key, $flow['selection']);
+            CheckoutContext::complete($id, $userId);
             Response::json(['success' => true, 'reused' => $result['reused'], 'url' => '/checkout/paiement?commande=' . $result['id']]);
-        } catch (DomainException $error) { Response::json(['error' => $error->getMessage()], 422); }
+        } catch (DomainException $error) { Response::json(['error' => $error->getMessage()], $error->getCode() === 409 ? 409 : 422); }
         catch (Throwable $error) {
             error_log('Création commande : ' . get_class($error) . ' [' . $error->getCode() . ']');
             Response::json(['error' => 'Impossible de créer la commande. Réessayez : la même demande ne sera pas dupliquée.'], 503);

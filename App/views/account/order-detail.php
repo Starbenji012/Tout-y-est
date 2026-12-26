@@ -21,7 +21,20 @@
             <h2 id="order-total-title">Récapitulatif</h2>
             <dl class="customer-order-totals"><div><dt>Sous-total</dt><dd><?= $escape($order['subtotal']) ?></dd></div><div><dt>Livraison</dt><dd><?= $escape($order['shipping']) ?></dd></div><div><dt>Total</dt><dd><strong><?= $escape($order['total']) ?></strong></dd></div></dl>
             <?php if ($order['cdf'] !== null): ?><p class="customer-order__muted"><?= $escape($order['cdf']) ?></p><p class="customer-order__muted">Taux de la commande : 1 USD = <?= $escape($order['rate']) ?> CDF</p><?php endif; ?>
+            <?php if ($order['status'] === 'Expirée'): ?>
+                <section class="customer-order-expired" aria-labelledby="order-expired-title">
+                    <h2 id="order-expired-title">Commande expirée</h2>
+                    <p>La commande n’a pas été finalisée dans le délai de réservation de 30 minutes. Les articles ne sont plus réservés.</p>
+                    <?php if (empty($order['paymentCollected'])): ?><p>Aucun montant n’a été encaissé.</p><?php endif; ?>
+                </section>
+            <?php endif; ?>
             <div class="customer-order-payment"><h2>Paiement</h2><dl class="customer-order__facts"><div><dt>Mode</dt><dd><?= $escape($order['paymentMode']) ?></dd></div><div><dt>État</dt><dd><?= $escape($order['paymentStatus']) ?></dd></div></dl></div>
+            <?php if (!empty($order['canResumePayment'])): ?>
+                <?php $button = ['label'=>'Finaliser ma commande','href'=>'/checkout/paiement?commande='.(int)$order['id'],'variant'=>'primary','icon'=>'arrow-right','iconPosition'=>'end']; require dirname(__DIR__).'/components/button.php'; ?>
+            <?php elseif (!empty($order['canRestartPurchase'])): ?>
+                <p class="customer-order__muted">La réservation a expiré. Recommencez votre achat pour vérifier la disponibilité des articles.</p>
+                <?php $button = ['label'=>'Recommencer mon achat','href'=>'/boutique','variant'=>'primary','icon'=>'arrow-right','iconPosition'=>'end']; require dirname(__DIR__).'/components/button.php'; ?>
+            <?php endif; ?>
         </aside>
     </div>
 </div></section>

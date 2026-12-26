@@ -134,7 +134,7 @@ final class CartService
     }
 
     /** Recalcule prix, promotions, stock et totaux depuis les variantes actuelles. */
-    private function buildFromRequestedItems(array $requestedItems): array
+    public function buildFromRequestedItems(array $requestedItems): array
     {
         $products = $this->productService->findCartProductsByVariantIds(array_keys($requestedItems));
         $items = [];

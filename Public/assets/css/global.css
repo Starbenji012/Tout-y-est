@@ -613,6 +613,24 @@ textarea:focus {
   margin-top: var(--spacing-md);
 }
 
+.product-card__purchase-actions {
+  display: grid;
+  gap: var(--spacing-xs);
+  margin-top: var(--spacing-xs);
+}
+
+.product-card__purchase-actions .product-card__buy-now {
+  width: 100%;
+  min-width: 0;
+}
+
+.product-card__purchase-actions .product-card__buy-now-hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+}
+
 /* États et navigation */
 .empty-state {
   display: grid;
@@ -928,6 +946,9 @@ textarea:focus {
 .quick-view__purchase .btn { flex: 1; }
 .quick-view__actions .btn { min-width: 0; }
 
+/* Le dialogue natif bloque l'arrière-plan ; garder aussi le document fixe sur mobile. */
+body:has(.quick-view[open]) { overflow: hidden; }
+
 .quantity-control {
   display: flex;
   height: var(--control-height);
@@ -946,21 +967,33 @@ textarea:focus {
 
 @media (max-width: 48rem) {
   .quick-view {
-    width: calc(100% - (var(--spacing-md) * 2));
-    max-height: calc(100dvh - (var(--spacing-md) * 2));
+    box-sizing: border-box;
+    width: calc(100vw - (var(--spacing-sm) * 2));
+    max-width: calc(100vw - (var(--spacing-sm) * 2));
+    max-height: min(80dvh, calc(100dvh - (var(--spacing-sm) * 2)));
+    margin: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .quick-view__layout {
+    width: 100%;
+    min-width: 0;
     grid-template-columns: minmax(0, 1fr);
   }
 
   .quick-view__media {
-    min-height: 18rem;
-    max-height: 42dvh;
+    height: clamp(8rem, 20dvh, 11rem);
+    min-height: 0;
+    max-height: none;
+    flex: 0 0 auto;
   }
 
   .quick-view__information {
-    padding: var(--spacing-xl);
+    min-width: 0;
+    padding: var(--spacing-md);
+    gap: var(--spacing-sm);
   }
 
   .quick-view__actions {
@@ -969,8 +1002,19 @@ textarea:focus {
     flex-direction: column;
   }
 
-  .quick-view__purchase { align-items: stretch; flex-direction: column; }
+  .quick-view__purchase { min-width: 0; align-items: stretch; flex-direction: column; }
   .quick-view__purchase .quantity-control { width: fit-content; }
+  .quick-view__purchase .btn,
+  .quick-view__actions .btn { box-sizing: border-box; width: 100%; min-width: 0; flex: 0 1 auto; }
+  .quick-view__options,
+  .quick-view__price,
+  .quick-view__stock { min-width: 0; max-width: 100%; }
+  .quick-view__close {
+    position: sticky;
+    top: 0;
+    margin-left: auto;
+    margin-bottom: calc(var(--control-height) * -1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

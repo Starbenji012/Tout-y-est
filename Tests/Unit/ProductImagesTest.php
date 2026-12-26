@@ -74,9 +74,13 @@ try {
     $order = ['statut'=>'en_attente_paiement','reservation_remaining_seconds'=>1740,'numero_commande'=>'TYE-TEST','sous_total'=>'40.00','frais_livraison'=>'5.00','totalFormatted'=>'$45.00','cdfFormatted'=>'110 250 FC','taux_usd_cdf'=>'2450.0000'];
     $lines = [['image'=>'/assets/images/products/watch.jpg','nom_produit_snapshot'=>'TEST produit','sku_snapshot'=>'TEST-VARIANT-001','description_variante_snapshot'=>'Couleur : Noir / Taille : M','quantite'=>2,'prix_unitaire_applique'=>'20.00','total_ligne'=>'40.00']];
     $delivery = ['prenom_destinataire_snapshot'=>'TEST','nom_destinataire_snapshot'=>'TEST','telephone_snapshot'=>'+243000000000','adresse_snapshot'=>'TEST','commune_snapshot'=>'TEST','nom_zone_snapshot'=>'TEST','repere_snapshot'=>null,'instructions_snapshot'=>null];
+    $cashAvailable = true; $csrfToken = 'test-csrf';
     ob_start(); require $root . '/App/views/checkout/payment.php'; $html = (string) ob_get_clean();
     $assert(str_contains($html, '2. Paiement') && str_contains($html, '29:00') && str_contains($html, 'En attente de paiement'), 'Écran actif et durée lisible.');
-    $assert(substr_count($html, 'class="payment-method" aria-disabled="true"') === 3 && !str_contains($html, 'type="radio"'), 'Trois cartes de paiement non sélectionnables.');
+    $assert(substr_count($html, 'class="payment-method payment-method--available"') === 1 && substr_count($html, 'type="radio"') === 1 && str_contains($html, 'value="cash" required checked'), 'Espèces seules, présélectionnées lorsque disponibles.');
+    foreach (['Orange Money', 'Illicocash', 'data-lucide="smartphone"', 'data-lucide="wallet"', 'Indisponible pour le moment'] as $hiddenMethodUi) {
+        $assert(!str_contains($html, $hiddenMethodUi), 'Moyen futur absent de l’interface client : ' . $hiddenMethodUi);
+    }
     $assert(str_contains($html, 'data-reservation-seconds="1740"') && str_contains($html, 'checkout-payment__layout'), 'Compteur serveur et composition dédiée.');
     $motionDom = new DOMDocument();
     $previousErrors = libxml_use_internal_errors(true); $motionDom->loadHTML($html, LIBXML_NONET); libxml_clear_errors(); libxml_use_internal_errors($previousErrors);
@@ -84,9 +88,7 @@ try {
     $assert(!str_contains($html, 'en_attente_paiement') && !str_contains($html, 'heure du serveur'), 'Statut interne et heure serveur non affichés.');
     $assert(str_contains($html, 'SKU : TEST-VARIANT-001') && str_contains($html, 'Options : Couleur : Noir / Taille : M'), 'Référence et options issues des snapshots affichées pour la version commandée.');
     $assert(str_contains($html, 'watch.jpg') && str_contains($html, '110 250 FC') && str_contains($html, '1 USD = 2 450 FC') && !str_contains($html, '2450.0000'), 'Image et montants historiques affichés, taux lisible.');
-    foreach (['orange_money.png' => 'Orange Money', 'illicocash.png' => 'Illicocash'] as $asset => $alt) {
-        $assert(str_contains($html, '/assets/images/logo/' . $asset) && str_contains($html, 'alt="' . $alt . '"'), 'Logo local accessible : ' . $alt);
-    }
+    $assert(!str_contains($html, '/assets/images/logo/orange_money.png') && !str_contains($html, '/assets/images/logo/illicocash.png'), 'Logos des moyens indisponibles absents.');
     $assert(!str_contains($html, 'checkout-payment__step') && !str_contains($html, 'Vous n’avez rien à régler') && !str_contains($html, 'Aucun montant n’est débité'), 'Éléments refusés retirés.');
     $assert(strpos($html, 'checkout-payment-summary') < strpos($html, 'checkout-payment-delivery'), 'Ordre DOM mobile : résumé avant livraison.');
     $assert($order['taux_usd_cdf'] === '2450.0000', 'Snapshot inchangé.');
