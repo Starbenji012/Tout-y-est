@@ -10,7 +10,7 @@ use Throwable;
 /** Une transaction unique confirme le cash, sans simuler un encaissement. */
 final class PaymentService
 {
-    public function __construct(private readonly PDO $database) {}
+    public function __construct(private readonly PDO $database, private readonly ?OrderNotificationOutbox $notifications = null) {}
 
     public function cashAvailable(): bool
     {
@@ -43,6 +43,7 @@ final class PaymentService
             if (($order['origine_checkout'] ?? 'cart') === 'cart') {
                 (new Cart($this->database))->subtractOrder($userId, (new OrderItem($this->database))->forOrder($orderId));
             }
+            $this->notifications?->enqueueOrderConfirmed($orderId);
             $this->database->commit();
             return ['id' => $orderId, 'paymentId' => $paymentId, 'reused' => false];
         } catch (Throwable $error) {

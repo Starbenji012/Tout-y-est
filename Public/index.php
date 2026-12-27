@@ -58,6 +58,7 @@ require_once dirname(__DIR__) . '/App/middleware/GuestMiddleware.php';
 require_once dirname(__DIR__) . '/App/middleware/AdminMiddleware.php';
 require_once dirname(__DIR__) . '/App/contracts/EmailSender.php';
 require_once dirname(__DIR__) . '/App/contracts/PasswordResetSender.php';
+require_once dirname(__DIR__) . '/App/contracts/OrderNotificationEmailSender.php';
 require_once dirname(__DIR__) . '/App/models/Cart.php';
 require_once dirname(__DIR__) . '/App/models/Payment.php';
 require_once dirname(__DIR__) . '/App/models/PaymentMethod.php';
@@ -116,6 +117,7 @@ require_once dirname(__DIR__) . '/App/services/CategoryService.php';
 require_once dirname(__DIR__) . '/App/services/CartService.php';
 require_once dirname(__DIR__) . '/App/services/FavoriteService.php';
 require_once dirname(__DIR__) . '/App/services/SmtpEmailSender.php';
+require_once dirname(__DIR__) . '/App/services/OrderNotificationOutbox.php';
 require_once dirname(__DIR__) . '/App/services/EmailVerificationService.php';
 require_once dirname(__DIR__) . '/App/services/PasswordResetService.php';
 require_once dirname(__DIR__) . '/App/controllers/CartController.php';
@@ -167,6 +169,9 @@ $adminProductImageService = $database instanceof PDO ? new \App\Services\AdminPr
 \App\Core\Controller::configureAdminAccess($adminAccess);
 $mailConfig = require dirname(__DIR__) . '/Config/mail.php';
 $emailSender = new SmtpEmailSender($mailConfig);
+$orderNotificationOutbox = $database instanceof PDO
+    ? new \App\Services\OrderNotificationOutbox($database, $emailSender, (string) ($mailConfig['manager_email'] ?? ''))
+    : null;
 $emailVerificationService = new EmailVerificationService($userModel, $emailSender);
 $passwordResetToken = $database instanceof PDO ? new PasswordResetToken($database) : null;
 $passwordResetService = new PasswordResetService($userModel, $passwordResetToken, $emailSender, $database);
@@ -198,8 +203,8 @@ $orderService = $database instanceof PDO ? new \App\Services\OrderService(
     new DeliveryZone($database), new UserAddress($database), new \App\Models\Order($database),
     new \App\Models\OrderItem($database), new \App\Models\Delivery($database), $checkoutService, $moneyService,
 ) : null;
-$paymentService = $database instanceof PDO ? new \App\Services\PaymentService($database) : null;
-$adminOrderService = $database instanceof PDO ? new \App\Services\AdminOrderService($database, new \App\Services\AdminAccessService($userModel), $moneyService, $deliveryWorkflowMode) : null;
+$paymentService = $database instanceof PDO ? new \App\Services\PaymentService($database, $orderNotificationOutbox) : null;
+$adminOrderService = $database instanceof PDO ? new \App\Services\AdminOrderService($database, new \App\Services\AdminAccessService($userModel), $moneyService, $deliveryWorkflowMode, $orderNotificationOutbox) : null;
 $adminCourierService = $database instanceof PDO ? new \App\Services\AdminCourierService($database,$adminAccess,$deliveryWorkflowMode) : null;
 $adminCategoryService = $database instanceof PDO ? new \App\Services\AdminCategoryService($adminAccess,new \App\Models\AdminCategory($database)) : null;
 $adminOrderReadService = $database instanceof PDO ? new \App\Services\AdminOrderReadService(new \App\Services\AdminAccessService($userModel),new \App\Models\AdminOrderRead($database),new \App\Models\OrderItem($database),new \App\Models\Delivery($database),new \App\Models\Payment($database),new \App\Models\AdminOrderJournal($database),$moneyService,$productService,$adminOrderService) : null;

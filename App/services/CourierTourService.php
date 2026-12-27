@@ -10,7 +10,7 @@ use Throwable;
 /** Un verrou court commun protège affectation, manifeste, retour et cash. Aucun accès réseau sous verrou. */
 final class CourierTourService
 {
-    public function __construct(private readonly PDO $db,private readonly ?DeliveryWorkflowMode $deliveryMode=null) {}
+    public function __construct(private readonly PDO $db,private readonly ?DeliveryWorkflowMode $deliveryMode=null,private readonly ?OrderNotificationOutbox $notifications=null) {}
 
     public function installed(): bool
     {
@@ -119,6 +119,7 @@ final class CourierTourService
                 $this->execute("UPDATE commande SET statut='en_livraison',date_modification=NOW() WHERE id_commande=?",[$row['id_commande']]);
                 $this->execute("UPDATE livraison SET statut='en_livraison',date_expedition=NOW() WHERE id_livraison=?",[$row['id_livraison']]);
                 $this->event((int)$row['id_commande'],'depart','tentative:'.$row['id_tentative'],'livreur',(int)$courier['id_utilisateur'],['tournee'=>$tourId]);
+                $this->notifications?->enqueueDeliveryStarted((int)$row['id_commande']);
             }
             $this->execute("UPDATE tournee SET statut='en_cours',date_depart=NOW() WHERE id_tournee=?",[$tourId]);
         });
@@ -152,6 +153,7 @@ final class CourierTourService
                 $this->execute("UPDATE commande SET statut='livree',date_modification=NOW() WHERE id_commande=?",[$order]);
                 $this->execute("UPDATE livraison SET statut='livree',date_livraison=NOW() WHERE id_livraison=?",[$attempt['id_livraison']]);
                 $this->event($order,'cash-collected','paiement:'.$payment['id_paiement'],'livreur',(int)$courier['id_utilisateur'],['montant'=>$amount,'devise'=>$currency,'tournee'=>(int)$tour['id_tournee']]);
+                $this->notifications?->enqueueDeliveryCompleted($order);
             }
             $this->event($order,$result==='livree'?'deliver':'incident','tentative:'.$attemptId,'livreur',(int)$courier['id_utilisateur'],['motif'=>$reason,'commentaire'=>$comment]);
         });

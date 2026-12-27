@@ -32,4 +32,5 @@ return [
     'catalog_demo_enabled' => $environment('APP_ENV', 'production') === 'development'
         && filter_var($environment('CATALOG_DEMO_ENABLED', 'false'), FILTER_VALIDATE_BOOLEAN),
     'contact_email' => $environment('CONTACT_EMAIL', $environment('MAIL_FROM_ADDRESS')),
+    'contact_whatsapp' => $environment('CONTACT_WHATSAPP'),
 ];

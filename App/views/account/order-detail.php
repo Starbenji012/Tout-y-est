@@ -29,6 +29,9 @@
                 </section>
             <?php endif; ?>
             <div class="customer-order-payment"><h2>Paiement</h2><dl class="customer-order__facts"><div><dt>Mode</dt><dd><?= $escape($order['paymentMode']) ?></dd></div><div><dt>État</dt><dd><?= $escape($order['paymentStatus']) ?></dd></div></dl></div>
+            <?php if (!empty($contactWhatsapp)): ?>
+                <?php $button = ['label'=>'Contacter le gérant sur WhatsApp','href'=>'https://wa.me/'.$escape($contactWhatsapp).'?text='.rawurlencode('Bonjour, je vous contacte au sujet de ma commande '.$order['number'].'.'),'variant'=>'secondary','icon'=>'message-circle','attributes'=>['target'=>'_blank','rel'=>'noopener noreferrer']]; require dirname(__DIR__).'/components/button.php'; ?>
+            <?php endif; ?>
             <?php if (!empty($order['canResumePayment'])): ?>
                 <?php $button = ['label'=>'Finaliser ma commande','href'=>'/checkout/paiement?commande='.(int)$order['id'],'variant'=>'primary','icon'=>'arrow-right','iconPosition'=>'end']; require dirname(__DIR__).'/components/button.php'; ?>
             <?php elseif (!empty($order['canRestartPurchase'])): ?>

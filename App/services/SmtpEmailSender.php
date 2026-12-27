@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Contracts\EmailSender;
+use App\Contracts\OrderNotificationEmailSender;
 use App\Contracts\PasswordResetSender;
 use PHPMailer\PHPMailer\PHPMailer;
 use Throwable;
 
 /** Envoie les liens de vérification via le serveur SMTP configuré localement. */
-final class SmtpEmailSender implements EmailSender, PasswordResetSender
+final class SmtpEmailSender implements EmailSender, PasswordResetSender, OrderNotificationEmailSender
 {
     public function __construct(private readonly array $config)
     {
@@ -74,9 +75,18 @@ final class SmtpEmailSender implements EmailSender, PasswordResetSender
         );
     }
 
+    /** Envoie un message déjà préparé par l'outbox, hors de toute transaction métier. */
+    public function sendOrderNotification(string $email, string $name, string $subject, string $body): bool
+    {
+        if (!$this->isConfigured() || filter_var($email, FILTER_VALIDATE_EMAIL) === false) return false;
+        return $this->sendMessage($email, $name, $subject, $body, 'ORDER_NOTIFICATION_MAIL_SEND_FAILED');
+    }
+
     /** Centralise uniquement la construction et l'envoi PHPMailer. */
     private function sendMessage(string $email, string $name, string $subject, string $body, ?string $failureEvent = null): bool
     {
+        $mailer = null;
+
         try {
             $mailer = new PHPMailer(true);
             $mailer->isSMTP();
@@ -104,16 +114,84 @@ final class SmtpEmailSender implements EmailSender, PasswordResetSender
             $sent = $mailer->send();
 
             if (!$sent && $failureEvent !== null) {
-                error_log($failureEvent . ' reason=send_returned_false');
+                $this->logSmtpFailure($failureEvent, 'send_returned_false', $mailer, null, $email, $name, $subject, $body);
             }
 
             return $sent;
         } catch (Throwable $exception) {
             if ($failureEvent !== null) {
-                error_log($failureEvent . ' reason=exception exception=' . $exception::class);
+                $this->logSmtpFailure($failureEvent, 'exception', $mailer, $exception, $email, $name, $subject, $body);
             }
 
             return false;
         }
+    }
+
+    /** Journalise les diagnostics SMTP utiles sans enregistrer le contenu ni les identifiants. */
+    private function logSmtpFailure(
+        string $event,
+        string $reason,
+        ?PHPMailer $mailer,
+        ?Throwable $exception,
+        string $recipient,
+        string $recipientName,
+        string $subject,
+        string $body,
+    ): void {
+        $smtpError = [];
+        $smtpReply = '';
+
+        if ($mailer !== null) {
+            $smtp = $mailer->getSMTPInstance();
+            $smtpError = $smtp->getError();
+            $smtpReply = $smtp->getLastReply();
+        }
+
+        $sensitiveValues = [
+            (string) ($this->config['username'] ?? ''),
+            (string) ($this->config['password'] ?? ''),
+            (string) ($this->config['from_address'] ?? ''),
+            (string) ($this->config['from_name'] ?? ''),
+            $recipient,
+            $recipientName,
+            $subject,
+            $body,
+        ];
+        $safe = fn (string $value): string => $this->sanitizeSmtpDiagnostic($value, $sensitiveValues);
+        $code = (string) ($smtpError['smtp_code'] ?? '');
+        $extendedCode = (string) ($smtpError['smtp_code_ex'] ?? '');
+
+        $diagnostic = [
+            'event' => $event,
+            'reason' => $reason,
+            'exception' => $exception === null ? null : $exception::class,
+            'error_info' => $mailer === null ? '' : $safe($mailer->ErrorInfo),
+            'smtp_error' => $safe((string) ($smtpError['error'] ?? '')),
+            'smtp_detail' => $safe((string) ($smtpError['detail'] ?? '')),
+            'smtp_code' => preg_match('/^\d{3}$/', $code) === 1 ? $code : '',
+            'smtp_code_ex' => preg_match('/^\d\.\d{1,3}\.\d{1,3}$/', $extendedCode) === 1 ? $extendedCode : '',
+            'smtp_reply' => $safe($smtpReply),
+        ];
+
+        $encoded = json_encode(
+            $diagnostic,
+            JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE,
+        );
+        error_log('SMTP_MAIL_SEND_FAILED ' . ($encoded === false ? '{"reason":"diagnostic_encoding_failed"}' : $encoded));
+    }
+
+    /** Filtre les données d'identification, adresses, valeurs opaques et caractères de contrôle. */
+    private function sanitizeSmtpDiagnostic(string $value, array $sensitiveValues): string
+    {
+        foreach (array_filter($sensitiveValues, static fn (string $item): bool => $item !== '') as $sensitiveValue) {
+            $value = str_ireplace($sensitiveValue, '[redacted]', $value);
+        }
+
+        $value = preg_replace('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', '[email-redacted]', $value) ?? '';
+        $value = preg_replace('/\b(password|passwd|token|secret|authorization)\s*[:=]\s*[^\s,;]+/i', '$1=[redacted]', $value) ?? '';
+        $value = preg_replace('/\b(?:[A-F0-9]{24,}|[A-Z0-9+\/_=-]{32,})\b/i', '[opaque-redacted]', $value) ?? '';
+        $value = preg_replace('/[\x00-\x1F\x7F]+/', ' ', $value) ?? '';
+
+        return substr(trim($value), 0, 300);
     }
 }

@@ -16,6 +16,7 @@ if (in_array($argv[1] ?? '', ['page-list','page-detail'], true)) {
     $target=$argv[2] ?? '';
     if(!preg_match('/^tout_y_est_customer_orders_test_[a-f0-9]{16}$/D',$target))throw new RuntimeException('Base de rendu refusée');
     putenv('DB_DATABASE='.$target);
+    if (isset($argv[4])) putenv('CONTACT_WHATSAPP='.$argv[4]);
     App\Core\Session::start();App\Core\Session::set('user',['id'=>1,'name'=>'TEST Alice','email'=>'alice@example.invalid','role'=>'client']);
     $_SERVER['REQUEST_METHOD']='GET';$_SERVER['REQUEST_URI']=$argv[1]==='page-list'?'/compte/commandes':'/compte/commande';$_GET=['commande'=>(int)($argv[3]??0)];
     http_response_code(200);require $root.'/Public/index.php';echo 'HTTP_STATUS='.http_response_code();exit;
@@ -95,10 +96,17 @@ try {
     ob_start();$controller->detail();$denied=ob_get_clean();$assert(http_response_code()===404 && !str_contains($denied,'TYE-BOB'),'Controller session seule, refus 404 sans fuite');
     $_GET['commande']=999999;ob_start();$controller->detail();$missing=ob_get_clean();$assert($missing===$denied,'Même réponse pour absent et étranger');
     foreach(['page-list','page-detail'] as $action){
-        $p=proc_open([PHP_BINARY,__FILE__,$action,$name,(string)$cash],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);fclose($pipes[0]);$pageHtml=stream_get_contents($pipes[1]);$err=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);
+        $p=proc_open([PHP_BINARY,__FILE__,$action,$name,(string)$cash,'+243 812 345 678'],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);fclose($pipes[0]);$pageHtml=stream_get_contents($pipes[1]);$err=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);
         $assert(proc_close($p)===0 && $err==='' && str_contains($pageHtml,'HTTP_STATUS=200') && str_contains($pageHtml,'TYE-TEST-CASH') && !str_contains($pageHtml,'TYE-BOB-PRIVATE'),'Route complète et layout : '.$action.' '.$err);
+        if($action==='page-detail') {
+            preg_match_all('/href="(https:\/\/wa\.me\/[^\"]+)"/', $pageHtml, $waMatches);
+            $waLinks=array_map(static fn(string $href):string=>html_entity_decode($href,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'),$waMatches[1]);
+            $waMessages=array_map(static function(string $href):string{$query=[];parse_str((string)parse_url($href,PHP_URL_QUERY),$query);return (string)($query['text']??'');},$waLinks);
+            $assert(count($waLinks)===2 && str_contains(implode('|',$waLinks),'https://wa.me/243812345678?text=') && count(array_filter($waMessages,static fn(string $message):bool=>str_contains($message,'TYE-TEST-CASH')) )===1 && count(array_filter($waMessages,static fn(string $message):bool=>str_contains($message,'contacter le gérant de Tout y est')) )===1,'WhatsApp : pied de page et commande contextualisés avec numéro valide');
+        }
         if($action==='page-list')$assert(str_contains($pageHtml,'/assets/css/select-control.css') && strpos($pageHtml,'/assets/js/select-control.js')!==false && strpos($pageHtml,'/assets/js/select-control.js')<strpos($pageHtml,'/assets/js/customer-orders-filter.js'),'Composant et style chargés avant le filtre');
     }
+    $invalidContact=proc_open([PHP_BINARY,__FILE__,'page-detail',$name,(string)$cash,'123'],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);fclose($pipes[0]);$invalidHtml=stream_get_contents($pipes[1]);$invalidError=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);$assert(proc_close($invalidContact)===0&&$invalidError===''&&!str_contains($invalidHtml,'wa.me/'),'Numéro WhatsApp invalide masqué sur la commande et dans le pied de page');
     for($i=0;$i<21;$i++)$make(3,'TYE-PAGE-'.$i,'2026-04-01 10:00:00','en_attente_paiement');
     $first=$service->listing(3);$second=$service->listing(3,2);
     $assert(count($first['orders'])===20 && $first['hasNext'] && count($second['orders'])===1 && !$second['hasNext'],'Lecture bornée et pagination');

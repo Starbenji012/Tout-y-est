@@ -99,7 +99,9 @@ try {
     };
     $finish=static function(int $id)use($service):void {$service->prepare($id);$service->ship($id,1);$service->deliver($id);};
     // V1 manuel : mêmes transactions/journal, sans affectation ni dispatch de livreur.
-    $manual=new App\Services\AdminOrderService($db,new App\Services\AdminAccessService(new App\Models\User($db)),new App\Services\MoneyService(new App\Models\Setting($db)),new App\Services\DeliveryWorkflowMode(App\Services\DeliveryWorkflowMode::MANUAL));
+    $notificationSender=new class implements App\Contracts\OrderNotificationEmailSender {public function sendOrderNotification(string $email,string $name,string $subject,string $body):bool{return true;}};
+    $notificationOutbox=new App\Services\OrderNotificationOutbox($db,$notificationSender,'gerant@example.invalid');
+    $manual=new App\Services\AdminOrderService($db,new App\Services\AdminAccessService(new App\Models\User($db)),new App\Services\MoneyService(new App\Models\Setting($db)),new App\Services\DeliveryWorkflowMode(App\Services\DeliveryWorkflowMode::MANUAL),$notificationOutbox);
     $manualId=$make();$manualInitial=$shipping($manualId);
     $manual->prepare($manualId);
     $assert($order($manualId)['statut']==='en_preparation'&&$shipping($manualId)['id_livreur']===null&&$shipping($manualId)['nom_livreur_snapshot']===null,'Mode manuel : prêt sans affectation automatique');
@@ -114,8 +116,10 @@ try {
     $assert(str_contains($manualHtml,'data-order-action="ship"')&&!str_contains($manualHtml,'name="id_livreur"'),'Formulaire de départ manuel sans champ livreur');
     $assert(isset($manualActions['ship'])&&!isset($manualActions['assign']),'Mode manuel : départ proposé sans action d’affectation');
     $manual->ship($manualId);
+    $assert((int)$db->query("SELECT COUNT(*) FROM notification_outbox WHERE id_commande=$manualId AND evenement='delivery_started'")->fetchColumn()===1,'Départ manuel enregistre une notification client dans la même transaction');
     $assert($order($manualId)['statut']==='en_livraison'&&$payment($manualId)['statut']==='a_encaisser','Mode manuel : départ distinct du paiement');
     $manual->deliver($manualId);
+    $assert((int)$db->query("SELECT COUNT(*) FROM notification_outbox WHERE id_commande=$manualId AND evenement='delivery_completed'")->fetchColumn()===1,'Livraison manuelle enregistre une notification client');
     $assert($order($manualId)['statut']==='livree'&&$payment($manualId)['statut']==='a_encaisser','Mode manuel : livraison ne marque pas payé');
     $assert(isset($manual->availableActions($order($manualId),[$payment($manualId)],$shipping($manualId))['collectCash']),'Mode manuel : encaissement disponible uniquement après livraison');
     $manualPaid=$manual->collectCash($manualId);$manualState=$allState($manualId);
@@ -266,6 +270,7 @@ try {
     $assert($manualApi('prepare',$manualHttp)[0]===200,'Route Admin directe : préparation manuelle autorisée');
     $assert($manualApi('ship',$manualHttp,['id_livreur'=>1])[0]===422,'Route Admin manuelle : paramètre livreur interdit');
     $assert($manualApi('ship',$manualHttp)[0]===200&&$payment($manualHttp)['statut']==='a_encaisser','Route Admin directe : départ manuel sans encaissement');
+    $assert((int)$db->query("SELECT COUNT(*) FROM notification_outbox WHERE id_commande=$manualHttp AND evenement='delivery_started'")->fetchColumn()===1,'Route Admin manuelle : notification de départ en Outbox');
     $assert($manualApi('deliver',$manualHttp)[0]===200&&$payment($manualHttp)['statut']==='a_encaisser','Route Admin directe : livraison ne paie pas');
     $assert($manualApi('collectCash',$manualHttp)[0]===200&&$payment($manualHttp)['statut']==='paye','Route Admin directe : encaissement distinct et contrôlé');
     $prg=$make();$reserved=$stock();

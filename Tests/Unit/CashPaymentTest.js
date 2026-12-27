@@ -6,6 +6,16 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../../Public/assets/js/checkout-payment.js'), 'utf8');
 
 (async () => {
+  {
+    const handlers = {};
+    const radio = {checked: true};
+    const button = {disabled: true, setAttribute() {}, removeAttribute() {}};
+    const form = {addEventListener(name, fn) {handlers[name] = fn;}, querySelector(selector) {return selector.includes('input') ? radio : selector.includes('submit') ? button : {textContent: ''};}};
+    const window = {location: {assign() {}}};
+    vm.runInNewContext(source, {document: {querySelector: selector => selector === '[data-cash-form]' ? form : null}, window, FormData: class {}, fetch: async () => {throw new Error('Le test initial ne doit pas soumettre.');}});
+    assert.equal(radio.checked, true, 'Le moyen unique reste sélectionné au chargement');
+    assert.equal(button.disabled, false, 'Confirmation disponible sans événement change préalable');
+  }
   for (const scenario of ['success', 'server', 'nonjson', 'network']) {
     const handlers = {}; let calls = 0, redirected = null, refreshed = 0, resolve;
     const radio = {checked: false};

@@ -16,11 +16,11 @@ final class AdminOrderService
         'deliver'=>['en_livraison','en_livraison','livree',2],
     ];
 
-    public function __construct(private readonly PDO $database, private readonly AdminAccessService $access, private readonly MoneyService $money,private readonly ?DeliveryWorkflowMode $deliveryMode=null) {}
+    public function __construct(private readonly PDO $database, private readonly AdminAccessService $access, private readonly MoneyService $money,private readonly ?DeliveryWorkflowMode $deliveryMode=null,private readonly ?OrderNotificationOutbox $notifications=null) {}
 
     public function authorize(): int { return $this->access->requireCurrentAdmin(); }
     public function prepare(int $id): array {
-        $tours=new CourierTourService($this->database,$this->deliveryMode);
+        $tours=new CourierTourService($this->database,$this->deliveryMode,$this->notifications);
         return !$this->manualDelivery()&&$tours->installed()?$tours->ready($id,$this->access):$this->apply($id,'prepare');
     }
     public function ship(int $id, int $courierId = 0): array { return $this->apply($id, 'ship', '', $courierId); }
@@ -108,6 +108,8 @@ final class AdminOrderService
                     $data=['origine'=>'administrateur'];
                     if(!empty($delivery['id_livreur'])){$courierName=(string)$delivery['nom_livreur_snapshot'];$data+=['id_livreur'=>(int)$delivery['id_livreur'],'livreur'=>$courierName];}
                 } elseif ($action==='deliver' && !empty($delivery['nom_livreur_snapshot'])) $data=['id_livreur'=>$delivery['id_livreur']??null,'livreur'=>$delivery['nom_livreur_snapshot']];
+                if ($action === 'ship') $this->notifications?->enqueueDeliveryStarted($id);
+                if ($action === 'deliver') $this->notifications?->enqueueDeliveryCompleted($id);
             } elseif ($action === 'cancel') {
                 $stage = match ($order['statut']) { 'confirmee'=>0, 'en_preparation'=>1, default=>-1 };
                 $shipping = $stage === 0 ? 'en_attente' : 'en_preparation';

@@ -26,7 +26,8 @@
     if (busy) return;
     const action = form.dataset.orderAction;
     const select = form.querySelector('[name="id_livreur"]');
-    if ((action === 'ship' || action === 'assign') && !select?.value) {
+    const requiresCourier = action === 'assign' || (action === 'ship' && select !== null);
+    if (requiresCourier && !select?.value) {
       message.textContent = 'Sélectionnez un livreur actif disponible.';
       const trigger = document.getElementById?.(select?.id + '-trigger');
       if (trigger) trigger.focus(); else select?.focus?.();

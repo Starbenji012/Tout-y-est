@@ -74,7 +74,7 @@ try {
     $order = ['statut'=>'en_attente_paiement','reservation_remaining_seconds'=>1740,'numero_commande'=>'TYE-TEST','sous_total'=>'40.00','frais_livraison'=>'5.00','totalFormatted'=>'$45.00','cdfFormatted'=>'110 250 FC','taux_usd_cdf'=>'2450.0000'];
     $lines = [['image'=>'/assets/images/products/watch.jpg','nom_produit_snapshot'=>'TEST produit','sku_snapshot'=>'TEST-VARIANT-001','description_variante_snapshot'=>'Couleur : Noir / Taille : M','quantite'=>2,'prix_unitaire_applique'=>'20.00','total_ligne'=>'40.00']];
     $delivery = ['prenom_destinataire_snapshot'=>'TEST','nom_destinataire_snapshot'=>'TEST','telephone_snapshot'=>'+243000000000','adresse_snapshot'=>'TEST','commune_snapshot'=>'TEST','nom_zone_snapshot'=>'TEST','repere_snapshot'=>null,'instructions_snapshot'=>null];
-    $cashAvailable = true; $csrfToken = 'test-csrf';
+    $cashAvailable = true; $csrfToken = 'test-csrf'; $contactWhatsapp = '243812345678';
     ob_start(); require $root . '/App/views/checkout/payment.php'; $html = (string) ob_get_clean();
     $assert(str_contains($html, '2. Paiement') && str_contains($html, '29:00') && str_contains($html, 'En attente de paiement'), 'Écran actif et durée lisible.');
     $assert(substr_count($html, 'class="payment-method payment-method--available"') === 1 && substr_count($html, 'type="radio"') === 1 && str_contains($html, 'value="cash" required checked'), 'Espèces seules, présélectionnées lorsque disponibles.');
@@ -82,6 +82,7 @@ try {
         $assert(!str_contains($html, $hiddenMethodUi), 'Moyen futur absent de l’interface client : ' . $hiddenMethodUi);
     }
     $assert(str_contains($html, 'data-reservation-seconds="1740"') && str_contains($html, 'checkout-payment__layout'), 'Compteur serveur et composition dédiée.');
+    $assert(str_contains($html, 'https://wa.me/243812345678?text=') && str_contains($html, 'Contacter le gérant sur WhatsApp'), 'Contact WhatsApp affiché avec numéro valide.');
     $motionDom = new DOMDocument();
     $previousErrors = libxml_use_internal_errors(true); $motionDom->loadHTML($html, LIBXML_NONET); libxml_clear_errors(); libxml_use_internal_errors($previousErrors);
     $assert((new DOMXPath($motionDom))->query('//*[@data-payment-page]//*[@data-motion="section"]')->length === 4, 'DOM réel Paiement : quatre grands blocs utilisent le mécanisme section de l’accueil.');
@@ -95,9 +96,10 @@ try {
     $paymentMethod = ['label' => 'Méthode sans asset', 'icon' => 'wallet'];
     ob_start(); require $root . '/App/views/components/payment-method.php'; $missingLogo = (string) ob_get_clean();
     $assert(!str_contains($missingLogo, '<img') && str_contains($missingLogo, 'data-lucide="wallet"') && str_contains($missingLogo, 'aria-disabled="true"'), 'Absence de logo : icône de remplacement, méthode inactive.');
-    $order['statut'] = 'expiree'; $order['reservation_remaining_seconds'] = -10; $lines[0]['image'] = null;
+    $contactWhatsapp = ''; $order['statut'] = 'expiree'; $order['reservation_remaining_seconds'] = -10; $lines[0]['image'] = null;
     ob_start(); require $root . '/App/views/checkout/payment.php'; $expired = (string) ob_get_clean();
     $assert(str_contains($expired, 'Réservation expirée') && !str_contains($expired, 'id="payment-method-title"') && str_contains($expired, 'checkout-product__placeholder'), 'Commande expirée : pas de paiement, fallback visible.');
+    $assert(!str_contains($expired, 'wa.me/'), 'Contact WhatsApp invalide masqué.');
     $db->exec('DELETE FROM ligne_panier');
     $db->exec('DELETE FROM variante_produit WHERE id_produit=1');
     $db->exec('DELETE FROM produit WHERE id_produit=1');

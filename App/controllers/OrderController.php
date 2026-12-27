@@ -12,7 +12,7 @@ use Throwable;
 
 final class OrderController extends Controller
 {
-    public function __construct(private readonly ?OrderService $orders, private readonly Request $request, private readonly ?ProductService $products = null, private readonly ?\App\Services\PaymentService $payments = null) {}
+    public function __construct(private readonly ?OrderService $orders, private readonly Request $request, private readonly ?ProductService $products = null, private readonly ?\App\Services\PaymentService $payments = null, private readonly string $contactWhatsapp = '') {}
 
     public function create(): void
     {
@@ -52,6 +52,8 @@ final class OrderController extends Controller
             if ($data['order']['statut'] === 'confirmee') { Response::redirect('/checkout/confirmation?commande=' . (int) $data['order']['id_commande']); return; }
             $data['cashAvailable'] = $this->payments?->cashAvailable() ?? false;
             $data['csrfToken'] = CsrfMiddleware::token();
+            $whatsapp = preg_replace('/\D+/', '', $this->contactWhatsapp) ?? '';
+            $data['contactWhatsapp'] = preg_match('/^[1-9][0-9]{6,14}$/D', $whatsapp) ? $whatsapp : '';
             // Images actuelles uniquement ; noms, prix et taux restent les snapshots historiques.
             $images = $this->products?->productImages(array_column($data['lines'], 'id_produit')) ?? [];
             foreach ($data['lines'] as &$line) $line['image'] = $images[(int) $line['id_produit']][0] ?? null;

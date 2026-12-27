@@ -32,4 +32,5 @@ return [
     'encryption' => strtolower($environment('MAIL_ENCRYPTION', 'tls')),
     'from_address' => $environment('MAIL_FROM_ADDRESS'),
     'from_name' => $environment('MAIL_FROM_NAME', 'Tout y est'),
+    'manager_email' => $environment('MANAGER_EMAIL'),
 ];

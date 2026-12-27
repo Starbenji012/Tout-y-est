@@ -6,7 +6,9 @@
   const button = form.querySelector('[data-cash-submit]');
   const error = form.querySelector('[data-cash-error]');
   let pending = false;
-  form.addEventListener('change', () => { button.disabled = pending || !radio?.checked; });
+  const syncButton = () => { button.disabled = pending || !radio?.checked; };
+  syncButton();
+  form.addEventListener('change', syncButton);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (pending || !radio?.checked) return;
@@ -20,7 +22,7 @@
       window.location.assign(data.url);
     } catch (failure) {
       error.textContent = failure.message || 'Connexion interrompue. Réessayez la confirmation.';
-      pending = false; button.disabled = !radio?.checked; button.removeAttribute('aria-busy');
+      pending = false; syncButton(); button.removeAttribute('aria-busy');
     }
   });
 })();

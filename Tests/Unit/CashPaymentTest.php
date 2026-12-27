@@ -45,7 +45,11 @@ try {
     $db->exec("INSERT INTO produit(id_produit,id_categorie,nom,slug,description,statut) VALUES(1,1,'TEST','test','TEST','actif')");
     $db->exec("INSERT INTO variante_produit(id_variante,id_produit,sku,prix_reference,stock,statut) VALUES(1,1,'TEST-1',20,18,'actif'),(2,1,'TEST-2',15,20,'actif')");
     $db->exec('INSERT INTO panier(id_panier,id_utilisateur) VALUES(1,1),(2,2)');
-    $service = new App\Services\PaymentService($db);
+    $notificationSender = new class implements App\Contracts\OrderNotificationEmailSender {
+        public function sendOrderNotification(string $email,string $name,string $subject,string $body):bool { return true; }
+    };
+    $notificationOutbox = new App\Services\OrderNotificationOutbox($db,$notificationSender,'gerant@example.invalid');
+    $service = new App\Services\PaymentService($db,$notificationOutbox);
     $orders = new App\Models\Order($db);
     $make = static function (int $user = 1) use ($db, $orders): int {
         $id = $orders->create(['user_id'=>$user,'number'=>'TEST-'.bin2hex(random_bytes(8)),'subtotal'=>'40.00','shipping'=>'5.00','total'=>'45.00','rate'=>'2450','key_hash'=>hash('sha256',random_bytes(32))]);
@@ -57,6 +61,7 @@ try {
     $db->exec('INSERT INTO ligne_panier(id_panier,id_variante,quantite) VALUES(1,1,5),(1,2,1),(2,1,4)');
     $before=$orders->find($id);
     $result=$service->confirmCash(1,$id); $after=$orders->find($id);
+    $assert((int)$db->query("SELECT COUNT(*) FROM notification_outbox WHERE id_commande=$id AND evenement='order_confirmed'")->fetchColumn()===2, 'Outbox client et gérant créée avec la confirmation');
     $payment=(new App\Models\Payment($db))->forOrder($id)[0];
     $assert($after['statut']==='confirmee' && $after['reservation_expire_at']===null && $after['stock_restitue_at']===null, 'Confirmation et réservation');
     $assert($payment['statut']==='a_encaisser' && $payment['date_paiement']===null && $payment['reference_externe']===null && $payment['montant']==='45.00', 'Jamais encaissé');
@@ -64,6 +69,7 @@ try {
     $cart=$db->query('SELECT id_panier,id_variante,quantite FROM ligne_panier ORDER BY id_panier,id_variante')->fetchAll();
     $assert(array_column($cart,'quantite')===[3,1,4], 'Quantités supplémentaires, autre article, autre utilisateur');
     $retry=$service->confirmCash(1,$id);
+    $assert((int)$db->query("SELECT COUNT(*) FROM notification_outbox WHERE id_commande=$id")->fetchColumn()===2, 'Retry sans notification dupliquée');
     $assert($retry['reused'] && $retry['paymentId']===$result['paymentId'] && $cart===$db->query('SELECT id_panier,id_variante,quantite FROM ligne_panier ORDER BY id_panier,id_variante')->fetchAll(), 'Retry sans effet');
     $assert((int)$db->query('SELECT stock FROM variante_produit WHERE id_variante=1')->fetchColumn()===18 && $orders->expiredIds(100)===[], 'Pas de second décrément ni expiration');
     $assert($orderService($db)->expireReservations()===0, 'ExpireReservations sans effet sur cash confirmé');
@@ -76,6 +82,7 @@ try {
     $db->exec("UPDATE mode_paiement SET statut='inactif'"); $reject(fn()=>$service->confirmCash(1,$pending)); $db->exec("UPDATE mode_paiement SET statut='actif'");
     $db->exec("CREATE TRIGGER test_cash_rollback BEFORE UPDATE ON ligne_panier FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TEST rollback'");
     try {$service->confirmCash(1,$pending); throw new RuntimeException('Erreur SQL attendue');} catch (PDOException) {}
+    $assert((int)$db->query("SELECT COUNT(*) FROM notification_outbox WHERE id_commande=$pending")->fetchColumn()===0, 'Rollback métier sans notification en outbox');
     $assert($orders->find($pending)['statut']==='en_attente_paiement' && (new App\Models\Payment($db))->forOrder($pending)===[], 'Rollback paiement et commande');
     $db->exec('DROP TRIGGER test_cash_rollback');
     $db->exec("UPDATE commande SET reservation_expire_at=DATE_SUB(NOW(),INTERVAL 1 MINUTE) WHERE id_commande=$pending"); $reject(fn()=>$service->confirmCash(1,$pending));

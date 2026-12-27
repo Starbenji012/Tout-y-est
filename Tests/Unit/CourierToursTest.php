@@ -3,6 +3,7 @@ declare(strict_types=1);
 // Aucune fixture dans tout_y_est : toutes les écritures/DDL et les courses utilisent des bases gardées.
 $root=dirname(__DIR__,2);require_once $root.'/vendor/autoload.php';
 spl_autoload_register(static function(string $class)use($root):void{if(!str_starts_with($class,'App\\'))return;$parts=explode('\\',substr($class,4));$parts[0]=strtolower($parts[0]);$file=$root.'/App/'.implode('/',$parts).'.php';if(is_file($file))require_once $file;});
+final class CourierNotificationTestSender implements App\Contracts\OrderNotificationEmailSender {public function sendOrderNotification(string $email,string $name,string $subject,string $body):bool{return true;}}
 $config=require $root.'/Config/database.php';
 if(!in_array($config['host'],['localhost','127.0.0.1','::1'],true))throw new RuntimeException('Local uniquement.');
 $connect=static fn(string $name):PDO=>new PDO('mysql:host='.$config['host'].';port='.$config['port'].';dbname='.$name.';charset=utf8mb4',$config['username'],$config['password'],$config['options']);
@@ -75,7 +76,8 @@ try{
         return $out;
     };
     $migrated=$create($db);$db->exec(str_replace('tout_y_est',$fresh,$schema));$assert($create($db)===$migrated,'Installation neuve et forward identiques');$db->exec('USE '.chr(96).$name.chr(96));
-    $tours=new App\Services\CourierTourService($db);$access=new App\Services\AdminAccessService(new App\Models\User($db));$admin=new App\Services\AdminCourierService($db,$access);$orders=new App\Services\AdminOrderService($db,$access,new App\Services\MoneyService());
+    $notificationOutbox=new App\Services\OrderNotificationOutbox($db,new CourierNotificationTestSender(),'gerant@example.invalid');
+    $tours=new App\Services\CourierTourService($db,null,$notificationOutbox);$access=new App\Services\AdminAccessService(new App\Models\User($db));$admin=new App\Services\AdminCourierService($db,$access);$orders=new App\Services\AdminOrderService($db,$access,new App\Services\MoneyService());
     App\Core\Session::set('user',['id'=>1]);$assert($tours->installed(),'S1.15 complète');
     $tours->link(1,2,$access);$tours->link(2,3,$access);$reject(fn()=>$tours->link(2,2,$access),422);
     $assert($admin->listing()['courierAccess']===false,'Pas de bouton espace Livreur pour un Admin non associé');
@@ -92,7 +94,7 @@ try{
     App\Core\Session::set('user',['id'=>2]);$reject(fn()=>$access->requireCurrentAdmin(),403);$reject(fn()=>$tours->start($tourId,$version-1),409);
     $page=$tours->page();$assert(count($page['tours'])===1&&count($page['parcels'])===5,'Lecture limitée au compte du livreur');
     $qcount=static fn():int=>(int)$db->query("SHOW SESSION STATUS LIKE 'Questions'")->fetch(PDO::FETCH_NUM)[1];$n=$qcount();$tours->page();$assert($qcount()-$n-1===5,'Lecture groupée : cinq requêtes pour cinq colis');
-    $tours->start($tourId,$version);$before=$fingerprint();$tours->start($tourId,$version);$assert($fingerprint()===$before,'Départ idempotent');
+    $tours->start($tourId,$version);$assert((int)$db->query("SELECT COUNT(*) FROM notification_outbox WHERE evenement='delivery_started' AND id_commande BETWEEN 1 AND 5")->fetchColumn()===5,'Départ groupé : notification dans chaque transition engagée');$before=$fingerprint();$tours->start($tourId,$version);$assert($fingerprint()===$before,'Départ idempotent');
     $reject(fn()=>$tours->returned($tourId),409);
     App\Core\Session::set('user',['id'=>1]);$admin->setAvailability(1,'inactif');$make(12);$orders->prepare(12);
     $assert((int)$db->query('SELECT COUNT(*) FROM tentative_livraison WHERE id_tournee='.$tourId)->fetchColumn()===5,'Aucun ajout après départ');
@@ -101,6 +103,7 @@ try{
     $first=(int)$attempts[0]['id_tentative'];$reject(fn()=>$tours->outcome($first,'probleme','autre',''),422);
     $tours->outcome($first,'probleme','absent');$before=$fingerprint();$tours->outcome($first,'probleme','absent');$assert($fingerprint()===$before,'Incident idempotent');$reject(fn()=>$tours->outcome($first,'livree'),409);
     foreach(array_slice($attempts,1)as$a)$tours->outcome((int)$a['id_tentative'],'livree');
+    $assert((int)$db->query("SELECT COUNT(*) FROM notification_outbox WHERE evenement='delivery_completed' AND id_commande BETWEEN 1 AND 5")->fetchColumn()===4,'Résultat livreur livré : une notification, sans notifier l’incident');
     $assert((int)$db->query("SELECT COUNT(*) FROM paiement WHERE statut='collecte_livreur'")->fetchColumn()===4,'Cash collecté, jamais payé implicitement');
     $assert((int)$db->query('SELECT stock FROM variante_produit WHERE id_variante=1')->fetchColumn()===1000,'Incident/livraison ne restituent pas le stock');
     $assert($db->query('SELECT statut FROM tournee WHERE id_tournee='.$tourId)->fetchColumn()==='en_cours','Dernière livraison ne libère pas le livreur');

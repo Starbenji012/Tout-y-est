@@ -1,0 +1,178 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Contracts\OrderNotificationEmailSender;
+use PDO;
+use Throwable;
+
+/** Outbox transactionnelle : les intentions sont ajoutées sous transaction métier, SMTP est traité à part. */
+final class OrderNotificationOutbox
+{
+    private const MAX_ATTEMPTS = 5;
+    private const RETRY_SECONDS = [60, 300, 900, 3600];
+
+    public function __construct(
+        private readonly PDO $database,
+        private readonly OrderNotificationEmailSender $sender,
+        private readonly string $managerEmail = '',
+    ) {
+    }
+
+    public function enqueueOrderConfirmed(int $orderId): void
+    {
+        $data = $this->orderData($orderId);
+        $total = '$' . $data['total'];
+        $clientName = $this->name($data['prenom'], $data['nom']);
+        $this->enqueue($orderId, 'order_confirmed', 'client', $data['email'], $clientName,
+            'Votre commande ' . $data['reference'] . ' est confirmée',
+            "Bonjour {$clientName},\n\nVotre commande {$data['reference']} est confirmée.\nTotal : {$total}.\nLe paiement est prévu en espèces à la livraison ; aucun montant n'a encore été encaissé.\n\nMerci d'avoir choisi Tout y est.");
+
+        $manager = strtolower(trim($this->managerEmail));
+        if (filter_var($manager, FILTER_VALIDATE_EMAIL) === false) {
+            error_log('ORDER_NOTIFICATION_MANAGER_EMAIL_MISSING event=order_confirmed');
+            return;
+        }
+        $address = trim($data['adresse_snapshot'] . ', ' . $data['commune_snapshot']);
+        $this->enqueue($orderId, 'order_confirmed', 'gerant', $manager, 'Gérant',
+            'Nouvelle commande confirmée — ' . $data['reference'],
+            "Une nouvelle commande est confirmée.\n\nRéférence : {$data['reference']}\nClient : {$clientName}\nE-mail : {$data['email']}\nTéléphone : {$data['telephone_snapshot']}\nAdresse : {$address}\nTotal : {$total}\nPaiement : espèces à la livraison (pas encore encaissé).\n");
+    }
+
+    public function enqueueDeliveryStarted(int $orderId): void
+    {
+        $data = $this->orderData($orderId);
+        $name = $this->name($data['prenom'], $data['nom']);
+        $this->enqueue($orderId, 'delivery_started', 'client', $data['email'], $name,
+            'Votre commande ' . $data['reference'] . ' est en livraison',
+            "Bonjour {$name},\n\nVotre commande {$data['reference']} a été confiée au parcours de livraison.\nCette mise en livraison ne constitue pas une confirmation d'encaissement.\n\nTout y est");
+    }
+
+    public function enqueueDeliveryCompleted(int $orderId): void
+    {
+        $data = $this->orderData($orderId);
+        $name = $this->name($data['prenom'], $data['nom']);
+        $this->enqueue($orderId, 'delivery_completed', 'client', $data['email'], $name,
+            'Votre commande ' . $data['reference'] . ' a été livrée',
+            "Bonjour {$name},\n\nLa livraison de votre commande {$data['reference']} est marquée comme effectuée.\nCet e-mail confirme uniquement la livraison : l'encaissement et la remise de fonds au gérant restent des opérations distinctes.\n\nMerci d'avoir choisi Tout y est.");
+    }
+
+    /** Traite un lot borné. Aucun appel SMTP n'est effectué pendant une transaction PDO. */
+    public function processBatch(int $limit = 50): array
+    {
+        $limit = max(1, min(500, $limit));
+        $counts = ['sent' => 0, 'retry' => 0, 'failed' => 0];
+        for ($i = 0; $i < $limit; $i++) {
+            $job = $this->claim();
+            if ($job === null) break;
+
+            try {
+                $sent = $this->sender->sendOrderNotification(
+                    (string) $job['destinataire_email'], (string) $job['destinataire_nom'],
+                    (string) $job['sujet'], (string) $job['corps'],
+                );
+            } catch (Throwable) {
+                $sent = false;
+            }
+
+            if ($sent) {
+                $this->markSent((int) $job['id_notification'], (string) $job['verrou_token']);
+                $counts['sent']++;
+            } else {
+                $outcome = $this->markFailure($job);
+                $counts[$outcome]++;
+            }
+        }
+        return $counts;
+    }
+
+    private function enqueue(int $orderId, string $event, string $recipientRole, string $email, string $name, string $subject, string $body): void
+    {
+        if (!$this->database->inTransaction()) throw new \LogicException('L’outbox exige la transaction de la transition métier.');
+        $email = strtolower(trim($email));
+        if ($orderId < 1 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) return;
+        $query = $this->database->prepare(
+            "INSERT INTO notification_outbox
+                (id_commande, evenement, destinataire_role, destinataire_email, destinataire_nom, sujet, corps)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE id_notification = id_notification",
+        );
+        $query->execute([$orderId, $event, $recipientRole, $email, $name, $subject, $body]);
+    }
+
+    private function orderData(int $orderId): array
+    {
+        if (!$this->database->inTransaction()) throw new \LogicException('La notification doit être préparée dans la transaction métier.');
+        $query = $this->database->prepare(
+            'SELECT c.numero_commande AS reference, c.total, u.email, u.nom, u.prenom,
+                    d.telephone_snapshot, d.adresse_snapshot, d.commune_snapshot
+             FROM commande c JOIN utilisateur u ON u.id_utilisateur = c.id_utilisateur
+             JOIN livraison d ON d.id_commande = c.id_commande
+             WHERE c.id_commande = ? FOR UPDATE',
+        );
+        $query->execute([$orderId]);
+        $row = $query->fetch(PDO::FETCH_ASSOC);
+        if (!$row) throw new \DomainException('Données de notification introuvables.');
+        return $row;
+    }
+
+    private function claim(): ?array
+    {
+        $this->database->beginTransaction();
+        try {
+            $this->database->exec("UPDATE notification_outbox SET statut='failed', verrou_token=NULL, verrou_expire_at=NULL, derniere_erreur='attempt_limit'
+                WHERE statut='processing' AND verrou_expire_at <= NOW() AND tentatives >= " . self::MAX_ATTEMPTS);
+            $query = $this->database->query("SELECT id_notification, destinataire_email, destinataire_nom, sujet, corps, tentatives
+                FROM notification_outbox
+                WHERE tentatives < " . self::MAX_ATTEMPTS . " AND disponible_at <= NOW()
+                  AND (statut='pending' OR (statut='processing' AND verrou_expire_at <= NOW()))
+                ORDER BY id_notification LIMIT 1 FOR UPDATE");
+            $job = $query->fetch(PDO::FETCH_ASSOC);
+            if (!$job) {
+                $this->database->commit();
+                return null;
+            }
+            $token = bin2hex(random_bytes(16));
+            $update = $this->database->prepare("UPDATE notification_outbox
+                SET statut='processing', tentatives=tentatives+1, verrou_token=?, verrou_expire_at=DATE_ADD(NOW(), INTERVAL 5 MINUTE)
+                WHERE id_notification=?");
+            $update->execute([$token, $job['id_notification']]);
+            $this->database->commit();
+            $job['verrou_token'] = $token;
+            $job['tentatives'] = (int) $job['tentatives'] + 1;
+            return $job;
+        } catch (Throwable $error) {
+            if ($this->database->inTransaction()) $this->database->rollBack();
+            throw $error;
+        }
+    }
+
+    private function markSent(int $id, string $token): void
+    {
+        $query = $this->database->prepare("UPDATE notification_outbox SET statut='sent', envoye_at=NOW(), verrou_token=NULL, verrou_expire_at=NULL, derniere_erreur=NULL
+            WHERE id_notification=? AND statut='processing' AND verrou_token=?");
+        $query->execute([$id, $token]);
+    }
+
+    private function markFailure(array $job): string
+    {
+        $attempt = (int) $job['tentatives'];
+        $terminal = $attempt >= self::MAX_ATTEMPTS;
+        $delay = self::RETRY_SECONDS[min(max(0, $attempt - 1), count(self::RETRY_SECONDS) - 1)];
+        $query = $this->database->prepare("UPDATE notification_outbox
+            SET statut=?, disponible_at=DATE_ADD(NOW(), INTERVAL ? SECOND), verrou_token=NULL, verrou_expire_at=NULL,
+                derniere_erreur='smtp_failed'
+            WHERE id_notification=? AND statut='processing' AND verrou_token=?");
+        $query->execute([$terminal ? 'failed' : 'pending', $delay, $job['id_notification'], $job['verrou_token']]);
+        error_log('ORDER_NOTIFICATION_SEND_FAILED id=' . (int) $job['id_notification'] . ' attempt=' . $attempt . ' terminal=' . ($terminal ? 'yes' : 'no'));
+        return $terminal ? 'failed' : 'retry';
+    }
+
+    private function name(string $first, string $last): string
+    {
+        $name = trim($first . ' ' . $last);
+        return $name === '' ? 'client' : $name;
+    }
+}

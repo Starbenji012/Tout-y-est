@@ -83,6 +83,9 @@ $status = match ($order['statut']) {
             <?php if (!empty($delivery['nom_zone_snapshot'])): ?><p class="checkout-help"><?= $escape($delivery['nom_zone_snapshot']) ?></p><?php endif; ?>
             <?php if (!empty($delivery['repere_snapshot'])): ?><p>Repère : <?= $escape($delivery['repere_snapshot']) ?></p><?php endif; ?>
             <?php if (!empty($delivery['instructions_snapshot'])): ?><p><?= $escape($delivery['instructions_snapshot']) ?></p><?php endif; ?>
+            <?php if (!empty($contactWhatsapp)): ?>
+                <p><a class="btn btn-secondary" href="https://wa.me/<?= $escape($contactWhatsapp) ?>?text=<?= rawurlencode('Bonjour, j’ai une question au sujet de la commande ' . (string) $order['numero_commande'] . '.') ?>" target="_blank" rel="noopener noreferrer">Contacter le gérant sur WhatsApp</a></p>
+            <?php endif; ?>
         </section>
     </div>
 </div></section>

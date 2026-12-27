@@ -12,6 +12,14 @@ $contactEmail = filter_var((string) ($appConfig['contact_email'] ?? ''), FILTER_
 $footerContactLinks = $contactEmail !== false
     ? [['label' => $contactEmail, 'href' => 'mailto:' . $contactEmail, 'icon' => 'mail']]
     : [];
+$footerWhatsApp = preg_replace('/\\D+/', '', (string) ($appConfig['contact_whatsapp'] ?? '')) ?? '';
+if (preg_match('/^[1-9][0-9]{6,14}$/D', $footerWhatsApp)) {
+    $footerContactLinks[] = [
+        'label' => 'WhatsApp du gérant',
+        'href' => 'https://wa.me/' . $footerWhatsApp . '?text=' . rawurlencode('Bonjour, je souhaite contacter le gérant de Tout y est.'),
+        'icon' => 'message-circle',
+    ];
+}
 ?>
 <!DOCTYPE html>
 <html lang="fr">
