@@ -31,4 +31,23 @@ final class AdminOrderJournal
         $encode = static fn(array $value): string => json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $query->execute([$orderId,$adminId,$paymentId,$action,$encode($before),$encode($after),$encode($data)]);
     }
+
+    public function appendClient(int $orderId,int $userId,int $paymentId,string $action,array $before,array $after,array $data): void
+    {
+        if(!$this->database->inTransaction())throw new \LogicException('Le journal exige la transaction métier.');
+        $modern=(int)$this->database->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='journal_commande' AND COLUMN_NAME='id_acteur'")->fetchColumn()===1;
+        if(!$modern)throw new \LogicException('Le journal des acteurs doit être migré avant une annulation client.');
+        $encode=static fn(array $value):string=>json_encode($value,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+        $query=$this->database->prepare("INSERT INTO journal_commande(id_commande,id_administrateur,id_paiement,type_acteur,id_acteur,action,ancien_etat,nouvel_etat,donnees_complementaires) VALUES(?,NULL,?,'client',?,?,?,?,?)");
+        $query->execute([$orderId,$paymentId,$userId,$action,$encode($before),$encode($after),$encode($data)]);
+    }
+
+    public function latestCancellationReason(int $orderId): ?string
+    {
+        $query=$this->database->prepare("SELECT donnees_complementaires FROM journal_commande WHERE id_commande=? AND action='cancel' ORDER BY id_journal DESC LIMIT 1");
+        $query->execute([$orderId]);$encoded=$query->fetchColumn();
+        if(!is_string($encoded)||$encoded==='')return null;
+        $data=json_decode($encoded,true);
+        return is_array($data)&&is_string($data['motif']??null)?$data['motif']:null;
+    }
 }

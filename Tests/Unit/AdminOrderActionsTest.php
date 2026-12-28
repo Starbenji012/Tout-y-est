@@ -92,8 +92,9 @@ try {
     // Les assertions historiques comptent les transitions ; CourierDispatchTest vérifie séparément chaque affectation.
     $events=static function(int $id)use($db):array {$q=$db->prepare("SELECT * FROM journal_commande WHERE id_commande=? AND action<>'assign' ORDER BY id_journal");$q->execute([$id]);return $q->fetchAll();};
     $allState=static fn(int $id):array=>[$order($id),$payment($id),$shipping($id),$stock(),$events($id)];
-    $actionHtml=static function(int $id)use($service,$order,$payment,$shipping,$root):string {
+    $actionHtml=static function(int $id)use($service,$order,$payment,$shipping,$root,$db):string {
         $couriers=$service->couriersForAssignment($id);$row=$order($id);$actions=$service->availableActions($row,[$payment($id)],$shipping($id));$order=['number'=>$row['numero_commande'],'delivery'=>$shipping($id)];
+        $items=(new App\Models\OrderItem($db))->forOrder($id);
         $escape=static fn($value):string=>htmlspecialchars((string)$value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
         ob_start();require $root.'/App/views/admin/order-actions.php';return ob_get_clean();
     };
@@ -305,7 +306,7 @@ try {
     $count=(int)$db->query('SELECT COUNT(*) FROM journal_commande')->fetchColumn();$db->exec($migration);
     $assert((int)$db->query('SELECT COUNT(*) FROM journal_commande')->fetchColumn()===$count,'Migration rejouable sans perte');
     $routes=file_get_contents($root.'/Routes/web.php');
-    foreach(['preparer','mettre-en-livraison','livrer','encaisser-cash','annuler'] as $path)$assert(str_contains($routes,'/api/admin/commandes/'.$path),'Route explicite '.$path);
+    foreach(['preparer','mettre-en-livraison','livrer','encaisser-cash','annuler','cloturer-non-livree'] as $path)$assert(str_contains($routes,'/api/admin/commandes/'.$path),'Route explicite '.$path);
     echo "ADMIN_ORDER_ACTIONS_OK (droits BDD, CSRF, transitions, USD/CDF historique, annulation unique, journal atomique, rollback, concurrence, compatibilité).\n";
 } finally {
     if($db->inTransaction())$db->rollBack();

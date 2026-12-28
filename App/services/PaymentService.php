@@ -77,30 +77,69 @@ final class PaymentService
     /** Noyau unique de restitution, partagé avec la transaction Admin + journal. */
     public function cancelCashInTransaction(int $orderId): bool
     {
+        return $this->cancelCashWithDispositionInTransaction($orderId,null)===true;
+    }
+
+    /** Clôture une livraison non aboutie après décision explicite, sans réinjecter les articles non revendables. */
+    public function closeUndeliveredCashInTransaction(int $orderId,array $dispositions): array
+    {
+        $result=$this->cancelCashWithDispositionInTransaction($orderId,$dispositions);
+        if(!is_array($result))throw new DomainException('Cette livraison ne peut pas être clôturée.',409);
+        return $result;
+    }
+
+    /** Noyau transactionnel commun : annulation avant départ ou clôture avec disposition explicite des lignes. */
+    private function cancelCashWithDispositionInTransaction(int $orderId,?array $dispositions): bool|array
+    {
         if (!$this->database->inTransaction()) throw new \LogicException('Transaction requise pour annuler.');
         $tours=new CourierTourService($this->database);
         if($tours->installed())$tours->lock();
         $orders = new Order($this->database);
         $order = $orders->find($orderId, true);
-        if ($order && $order['statut'] === 'annulee' && $order['stock_restitue_at'] !== null) {
+        if ($dispositions===null && $order && $order['statut'] === 'annulee' && $order['stock_restitue_at'] !== null) {
             return false;
         }
         $payments = new Payment($this->database);
         $rows = $payments->forOrder($orderId, true);
         $deliveryModel = new Delivery($this->database);
         $delivery = $deliveryModel->lockForOrder($orderId);
-        if (!$order || !in_array($order['statut'], ['confirmee','en_preparation'], true) || $order['stock_restitue_at'] !== null || count($rows) !== 1 || $rows[0]['mode'] !== PaymentMethod::CASH || $rows[0]['statut'] !== 'a_encaisser' || $rows[0]['date_paiement'] !== null || !$delivery || !in_array($delivery['statut'], ['en_attente','en_preparation'], true) || $delivery['date_expedition'] !== null || $delivery['date_livraison'] !== null) throw new DomainException('Cette commande ne peut pas être annulée avant livraison.');
-        $variants = new ProductVariant($this->database);
-        $lines = (new OrderItem($this->database))->forOrder($orderId);
-        usort($lines, static fn (array $a, array $b): int => $a['id_variante'] <=> $b['id_variante']);
-        foreach ($lines as $line) {
-            $variants->lock((int) $line['id_variante']);
-            $variants->restore((int) $line['id_variante'], (int) $line['quantite']);
+        if (!$order || $order['stock_restitue_at'] !== null || $order['reservation_expire_at'] !== null || count($rows) !== 1 || $rows[0]['mode'] !== PaymentMethod::CASH || $rows[0]['statut'] !== 'a_encaisser' || $rows[0]['date_paiement'] !== null || !$delivery || $delivery['date_livraison'] !== null) throw new DomainException('Cette commande ne peut pas être annulée dans son état actuel.');
+        if($dispositions===null){
+            $valid=in_array($order['statut'],['confirmee','en_preparation'],true)
+                &&$delivery['statut']===($order['statut']==='confirmee'?'en_attente':'en_preparation')&&$delivery['date_expedition']===null;
+        }else{
+            $valid=$order['statut']==='en_livraison'&&$delivery['statut']==='en_livraison'&&$delivery['date_expedition']!==null;
         }
+        if(!$valid)throw new DomainException('Cette commande ne peut pas être annulée dans son état actuel.',409);
+        if($dispositions!==null&&$tours->hasOpenAttemptForOrder($orderId))throw new DomainException('Attendez le retour du colis avant de clôturer cette livraison.',409);
+
+        $lines=(new OrderItem($this->database))->lockForOrder($orderId);
+        if(!$lines)throw new DomainException('Aucun article ne peut être clôturé.',409);
+        $normalized=[];
+        if($dispositions!==null){
+            foreach($dispositions as $lineId=>$decision){
+                if((!is_int($lineId)&&(!is_string($lineId)||!preg_match('/^[1-9][0-9]*$/D',$lineId)))||!in_array($decision,['restock','not_restock'],true))throw new DomainException('Choisissez la suite à donner à chaque article.',422);
+                $normalized[(int)$lineId]=$decision;
+            }
+            $expected=array_map(static fn(array $line):int=>(int)$line['id_ligne_commande'],$lines);sort($expected,SORT_NUMERIC);
+            $received=array_keys($normalized);sort($received,SORT_NUMERIC);
+            if($expected!==$received)throw new DomainException('La décision doit être renseignée pour chaque article.',422);
+        }else{
+            foreach($lines as $line)$normalized[(int)$line['id_ligne_commande']]='restock';
+        }
+        $restore=[];$restocked=[];$notRestocked=[];
+        foreach($lines as $line){
+            $lineId=(int)$line['id_ligne_commande'];
+            $summary=['id'=>$lineId,'produit'=>(string)$line['nom_produit_snapshot'],'sku'=>(string)$line['sku_snapshot'],'quantite'=>(int)$line['quantite']];
+            if($normalized[$lineId]==='restock'){$restore[(int)$line['id_variante']]=($restore[(int)$line['id_variante']]??0)+(int)$line['quantite'];$restocked[]=$summary;}
+            else $notRestocked[]=$summary;
+        }
+        ksort($restore,SORT_NUMERIC);$variants=new ProductVariant($this->database);
+        foreach($restore as $variantId=>$quantity){$variants->lock($variantId);$variants->restore($variantId,$quantity);}
         $orders->release($orderId, 'annulee');
         $payments->cancel((int) $rows[0]['id_paiement']);
         $deliveryModel->cancel($orderId);
         if($tours->installed())$tours->cancelledAssignment($orderId);
-        return true;
+        return $dispositions===null?true:['restockedLineIds'=>$restocked,'notRestockedLineIds'=>$notRestocked];
     }
 }

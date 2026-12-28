@@ -740,3 +740,9 @@ a.account-dashboard__card:focus-visible {
     background-position: 50% 50%;
   }
 }
+.customer-order-cancellation { margin-top:var(--spacing-md); padding:var(--spacing-md); border:var(--border); border-radius:var(--radius-card); background:var(--brand-gray-50); }
+.customer-order-cancellation h2 { margin-top:0; }
+.customer-order-cancellation form { display:grid; gap:var(--spacing-sm); }
+.customer-order-cancellation textarea { width:100%; min-height:6rem; }
+.customer-order-cancellation__confirm { display:flex; align-items:flex-start; gap:var(--spacing-sm); }
+.customer-order-cancellation__confirm input { margin-top:.2em; }

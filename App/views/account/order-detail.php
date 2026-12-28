@@ -30,7 +30,23 @@
             <?php endif; ?>
             <div class="customer-order-payment"><h2>Paiement</h2><dl class="customer-order__facts"><div><dt>Mode</dt><dd><?= $escape($order['paymentMode']) ?></dd></div><div><dt>État</dt><dd><?= $escape($order['paymentStatus']) ?></dd></div></dl></div>
             <?php if (!empty($contactWhatsapp)): ?>
-                <?php $button = ['label'=>'Contacter le gérant sur WhatsApp','href'=>'https://wa.me/'.$escape($contactWhatsapp).'?text='.rawurlencode('Bonjour, je vous contacte au sujet de ma commande '.$order['number'].'.'),'variant'=>'secondary','icon'=>'message-circle','attributes'=>['target'=>'_blank','rel'=>'noopener noreferrer']]; require dirname(__DIR__).'/components/button.php'; ?>
+                <?php if($order['status']==='En livraison'): ?><p class="customer-order__muted">Votre commande est déjà partie. Pour signaler un refus ou un problème de livraison, contactez le gérant.</p><?php endif; ?>
+                <?php $whatsappText=$order['status']==='En livraison'?'Bonjour, je vous contacte au sujet d’un problème concernant ma commande '.$order['number'].'.':'Bonjour, je vous contacte au sujet de ma commande '.$order['number'].'.';$button = ['label'=>'Contacter le gérant sur WhatsApp','href'=>'https://wa.me/'.$escape($contactWhatsapp).'?text='.rawurlencode($whatsappText),'variant'=>'secondary','icon'=>'message-circle','attributes'=>['target'=>'_blank','rel'=>'noopener noreferrer']]; require dirname(__DIR__).'/components/button.php'; ?>
+            <?php endif; ?>
+            <?php if($order['status']==='Annulée'): ?><section class="customer-order-cancellation" aria-labelledby="order-cancelled-title"><h2 id="order-cancelled-title">Commande annulée</h2><p><strong>Motif :</strong> <?= $escape($order['cancellationReason']?:'Motif non renseigné') ?></p></section><?php endif; ?>
+            <?php if (!empty($order['canCancel'])): ?>
+                <section class="customer-order-cancellation" aria-labelledby="cancellation-action-title">
+                    <h2 id="cancellation-action-title">Annuler cette commande</h2>
+                    <p>L’annulation sera immédiate si les conditions sont toujours réunies. Aucun paiement en espèces n’a été encaissé.</p>
+                    <form method="post" action="/compte/commande/annuler">
+                        <input type="hidden" name="_token" value="<?= $escape(\App\Middleware\CsrfMiddleware::token()) ?>">
+                        <input type="hidden" name="commande" value="<?= (int)$order['id'] ?>">
+                        <label for="customer-cancellation-reason">Motif obligatoire</label>
+                        <textarea id="customer-cancellation-reason" name="motif" required minlength="1" maxlength="500" rows="3"></textarea>
+                        <label class="customer-order-cancellation__confirm"><input type="checkbox" name="confirmation" value="yes" required> Je confirme l’annulation immédiate de cette commande.</label>
+                        <button class="btn btn-secondary" type="submit">Confirmer l’annulation</button>
+                    </form>
+                </section>
             <?php endif; ?>
             <?php if (!empty($order['canResumePayment'])): ?>
                 <?php $button = ['label'=>'Finaliser ma commande','href'=>'/checkout/paiement?commande='.(int)$order['id'],'variant'=>'primary','icon'=>'arrow-right','iconPosition'=>'end']; require dirname(__DIR__).'/components/button.php'; ?>

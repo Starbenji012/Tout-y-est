@@ -20,4 +20,10 @@ final class OrderItem
         $query->execute([$id]);
         return $query->fetchAll();
     }
+
+    public function lockForOrder(int $id): array
+    {
+        $query=$this->database->prepare('SELECT * FROM ligne_commande WHERE id_commande=? ORDER BY id_variante,id_ligne_commande FOR UPDATE');
+        $query->execute([$id]);return $query->fetchAll();
+    }
 }

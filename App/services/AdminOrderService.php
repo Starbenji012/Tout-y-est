@@ -27,6 +27,7 @@ final class AdminOrderService
     public function deliver(int $id): array { return $this->apply($id, 'deliver'); }
     public function collectCash(int $id): array { return $this->apply($id, 'collect-cash'); }
     public function cancel(int $id, string $reason): array { return $this->apply($id, 'cancel', $reason); }
+    public function closeUndelivered(int $id,string $reason,array $dispositions): array { return $this->apply($id,'close-undelivered',$reason,0,$dispositions); }
 
     public function assign(int $id,int $courierId,int $expectedId): array
     {
@@ -47,9 +48,9 @@ final class AdminOrderService
         }
     }
 
-    private function apply(int $id, string $action, string $reason = '', int $courierId = 0): array
+    private function apply(int $id, string $action, string $reason = '', int $courierId = 0, array $dispositions = []): array
     {
-        if(!$this->manualDelivery()&&$action!=='cancel'&&(new CourierTourService($this->database,$this->deliveryMode))->installed()
+        if(!$this->manualDelivery()&&!in_array($action,['cancel','close-undelivered'],true)&&(new CourierTourService($this->database,$this->deliveryMode))->installed()
             && !($action==='collect-cash'&&$this->legacyOrder($id)))throw new DomainException('Utilisez l’espace Livreur ou la remise cash par tournée.',409);
         $courierName='';
         $this->database->beginTransaction();
@@ -57,9 +58,9 @@ final class AdminOrderService
             // Droits puis livreurs, commande, paiement, livraison ; stock seulement à l'annulation.
             $actor = $this->access->requireCurrentAdmin(true);
             $dispatch=new CourierAssignmentService($this->database,$this->deliveryMode);
-            if(!$this->manualDelivery())$dispatch->lock();
+            if(!$this->manualDelivery()||$action==='close-undelivered')$dispatch->lock();
             if ($id < 1) throw new DomainException('Commande invalide.',422);
-            if ($action === 'cancel') $reason = $this->reason($reason);
+            if (in_array($action,['cancel','close-undelivered'],true)) $reason = $this->reason($reason);
             $orders = new Order($this->database);
             $payments = new Payment($this->database);
             $deliveries = new Delivery($this->database);
@@ -75,9 +76,11 @@ final class AdminOrderService
                 if (!array_key_exists('nom_livreur_snapshot',$delivery)||!array_key_exists('id_livreur',$delivery)) throw new DomainException('Affectation du livreur temporairement indisponible.',503);
                 if ($courierId<1) throw new DomainException('Sélectionnez un livreur actif disponible.',422);
             }
-            $existing = $journal->findAction($id,$action);
+            $journalAction=$action==='close-undelivered'?'cancel':$action;
+            $existing = $journal->findAction($id,$journalAction);
             if ($existing) {
-                $this->checkReplay($action,$existing,$before,$order,$payment,$reason);
+                if($action==='close-undelivered')$this->conflict();
+                $this->checkReplay($journalAction,$existing,$before,$order,$payment,$reason);
                 if ($action==='ship'&&!$this->manualDelivery()) {
                     if ((int)($delivery['id_livreur']??0)!==$courierId) $this->conflict();
                     $courierName=(string)$delivery['nom_livreur_snapshot'];
@@ -85,7 +88,7 @@ final class AdminOrderService
                 $this->database->commit();
                 return ['success'=>true,'commande'=>$id,'action'=>$action,'reused'=>true,'reference'=>$order['numero_commande'],'message'=>$this->message($action,$courierName)];
             }
-            if($this->manualDelivery()&&$action!=='cancel'&&(new CourierTourService($this->database,$this->deliveryMode))->hasOpenAttemptForOrder($id))
+            if($this->manualDelivery()&&!in_array($action,['cancel','close-undelivered'],true)&&(new CourierTourService($this->database,$this->deliveryMode))->hasOpenAttemptForOrder($id))
                 throw new DomainException('Cette commande est déjà engagée dans une tournée existante. Terminez son parcours avant une action manuelle.',409);
             if ($order['stock_restitue_at'] !== null || $order['reservation_expire_at'] !== null
                 || $payment['statut'] !== 'a_encaisser' || $payment['date_paiement'] !== null) $this->conflict();
@@ -115,7 +118,12 @@ final class AdminOrderService
                 $shipping = $stage === 0 ? 'en_attente' : 'en_preparation';
                 if ($stage < 0 || $delivery['statut'] !== $shipping || !$this->datesMatch($delivery,$stage)) $this->conflict();
                 if (!(new PaymentService($this->database))->cancelCashInTransaction($id)) $this->conflict();
-                $data = ['motif'=>$reason];
+                $data = ['motif'=>$reason,'cloture'=>'avant_depart'];
+            } elseif($action==='close-undelivered') {
+                if($order['statut']!=='en_livraison'||$delivery['statut']!=='en_livraison'||!$this->datesMatch($delivery,2)
+                    ||(new CourierTourService($this->database,$this->deliveryMode))->hasOpenAttemptForOrder($id))$this->conflict();
+                $closed=(new PaymentService($this->database))->closeUndeliveredCashInTransaction($id,$dispositions);
+                $data=['motif'=>$reason,'cloture'=>'retour_non_livre','articles_remis_en_vente'=>$closed['restockedLineIds'],'articles_non_revendables'=>$closed['notRestockedLineIds']];
             } else {
                 if ($order['statut'] !== 'livree' || $delivery['statut'] !== 'livree' || !$this->datesMatch($delivery,3)) $this->conflict();
                 $data = $this->receipt($order,$payment);
@@ -124,7 +132,8 @@ final class AdminOrderService
             $afterOrder = $orders->find($id);
             $afterPayment = $payments->forOrder($id)[0];
             $afterDelivery = $deliveries->forOrder($id);
-            $journal->append($id,$actor,(int)$payment['id_paiement'],$action,$before,$this->state($afterOrder,$afterPayment,$afterDelivery),$data);
+            $journal->append($id,$actor,(int)$payment['id_paiement'],$journalAction,$before,$this->state($afterOrder,$afterPayment,$afterDelivery),$data);
+            if(in_array($action,['cancel','close-undelivered'],true))$this->notifications?->enqueueOrderCancelled($id,$reason);
             if (!$this->manualDelivery()&&in_array($action,['prepare','deliver','cancel'],true)) $dispatch->dispatch($actor);
             $this->database->commit();
             return ['success'=>true,'commande'=>$id,'action'=>$action,'reused'=>false,'reference'=>$order['numero_commande'],'message'=>$this->message($action,$courierName)];
@@ -147,7 +156,7 @@ final class AdminOrderService
             if (!array_key_exists($key,$state) || $state[$key] !== $value) $this->conflict();
         }
         if ($action === 'deliver' && !in_array($payment['statut'],['a_encaisser','paye'],true)) $this->conflict();
-        if ($action === 'cancel' && ($data['motif'] ?? null) !== $reason) $this->conflict();
+        if ($action === 'cancel' && (($data['motif'] ?? null) !== $reason || ($data['cloture'] ?? 'avant_depart') !== 'avant_depart')) $this->conflict();
         if ($action === 'collect-cash') {
             if ($data !== $this->receipt($order,$payment) || $payment['date_paiement'] === null) $this->conflict();
         }
@@ -181,10 +190,12 @@ final class AdminOrderService
                 && ($action!=='ship'||$this->manualDelivery()||array_key_exists('id_livreur',$delivery))) $actions[$action]=true;
         }
         if (isset($actions['prepare'])||isset($actions['ship'])||($order['statut']==='en_preparation'&&$delivery['statut']==='en_preparation'&&$this->datesMatch($delivery,1))) $actions['cancel']=true;
+        if($order['statut']==='en_livraison'&&$delivery['statut']==='en_livraison'&&$this->datesMatch($delivery,2)
+            &&(new CourierTourService($this->database,$this->deliveryMode))->hasOpenAttemptForOrder((int)$order['id_commande'])===false)$actions['closeUndelivered']=true;
         if ($order['statut']==='livree' && $delivery['statut']==='livree' && $this->datesMatch($delivery,3)) {
             try {$actions['collectCash']=$this->receipt($order,$rows[0]);}catch(\InvalidArgumentException|DomainException) {}
         }
-        if(!$this->manualDelivery()&&(new CourierTourService($this->database,$this->deliveryMode))->installed())$actions=array_intersect_key($actions,['prepare'=>true,'cancel'=>true]+($this->legacyOrder((int)$order['id_commande'])?['collectCash'=>true]:[]));
+        if(!$this->manualDelivery()&&(new CourierTourService($this->database,$this->deliveryMode))->installed())$actions=array_intersect_key($actions,['prepare'=>true,'cancel'=>true,'closeUndelivered'=>true]+($this->legacyOrder((int)$order['id_commande'])?['collectCash'=>true]:[]));
         if($this->manualDelivery()&&(new CourierTourService($this->database,$this->deliveryMode))->hasOpenAttemptForOrder((int)$order['id_commande']))$actions=array_intersect_key($actions,['cancel'=>true]);
         return $actions;
     }
@@ -222,7 +233,7 @@ final class AdminOrderService
     {
         if($action==='ship'&&$this->manualDelivery()&&$courier==='')return 'La commande est en livraison. Aucun livreur ne doit être affecté dans le système.';
         if($action==='collect-cash'&&$this->manualDelivery())return 'Encaissement du gérant confirmé. La livraison reste enregistrée séparément.';
-        return match($action){'prepare'=>'La préparation de la commande a commencé.','ship'=>'La commande a été confiée à '.$courier.' et mise en livraison.','deliver'=>'La commande a été marquée comme livrée.','collect-cash'=>'Paiement encaissé avec succès.','cancel'=>'La commande a été annulée.'};
+        return match($action){'prepare'=>'La préparation de la commande a commencé.','ship'=>'La commande a été confiée à '.$courier.' et mise en livraison.','deliver'=>'La commande a été marquée comme livrée.','collect-cash'=>'Paiement encaissé avec succès.','cancel'=>'La commande a été annulée.','close-undelivered'=>'La commande non livrée a été clôturée.'};
     }
 
     /** Aucun taux courant et aucun montant navigateur : uniquement les snapshots serveur. */

@@ -8,7 +8,7 @@ use DomainException;
 /** Historique en lecture seule : aucun recalcul depuis le catalogue ou l'adresse actuelle. */
 final class CustomerOrderService
 {
-    public function __construct(private readonly Order $orders, private readonly OrderItem $items, private readonly Delivery $deliveries, private readonly MoneyService $money, private readonly ?ProductService $products = null, private readonly ?OrderService $orderLifecycle = null) {}
+    public function __construct(private readonly Order $orders, private readonly OrderItem $items, private readonly Delivery $deliveries, private readonly MoneyService $money, private readonly ?ProductService $products = null, private readonly ?OrderService $orderLifecycle = null,private readonly ?\App\Models\AdminOrderJournal $journal=null) {}
 
     public function listing(int $userId, int $page = 1, array $filters = []): array
     {
@@ -60,7 +60,13 @@ final class CustomerOrderService
         }
         $snapshot = $this->deliveries->forOrder($orderId);
         $delivery = $snapshot ? array_intersect_key($snapshot, array_flip(['nom_destinataire_snapshot','prenom_destinataire_snapshot','telephone_snapshot','commune_snapshot','adresse_snapshot','repere_snapshot','instructions_snapshot','nom_zone_snapshot'])) : null;
-        return ['order' => $this->present($row), 'lines' => $lines, 'delivery' => $delivery];
+        $cancellablePayment=$row['paiement_statut']==='a_encaisser'&&$row['paiement_mode']===\App\Models\PaymentMethod::CASH&&$row['stock_restitue_at']===null;
+        $orderView=$this->present($row);
+        $expectedDelivery=$row['statut']==='confirmee'?'en_attente':($row['statut']==='en_preparation'?'en_preparation':null);
+        $orderView['canCancel']=in_array($row['statut'],['confirmee','en_preparation'],true)&&$cancellablePayment&&($snapshot['statut']??null)===$expectedDelivery
+            &&($snapshot['date_expedition']??null)===null&&($snapshot['date_livraison']??null)===null;
+        $orderView['cancellationReason']=$row['statut']==='annulee'?$this->journal?->latestCancellationReason($orderId):null;
+        return ['order' => $orderView, 'lines' => $lines, 'delivery' => $delivery];
     }
 
     public static function orderStatus(string $status): string

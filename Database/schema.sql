@@ -509,8 +509,8 @@ CREATE TABLE IF NOT EXISTS notification_outbox (
     PRIMARY KEY (id_notification),
     CONSTRAINT uq_notification_order_event_recipient UNIQUE (id_commande, evenement, destinataire_role, destinataire_email),
     CONSTRAINT chk_notification_recipient_role CHECK (destinataire_role IN ('client','gerant')),
-    CONSTRAINT chk_notification_event CHECK (evenement IN ('order_confirmed','delivery_started','delivery_completed')),
-    CONSTRAINT chk_notification_status CHECK (statut IN ('pending','processing','sent','failed')),
+    CONSTRAINT chk_notification_event CHECK (evenement IN ('order_confirmed','delivery_started','delivery_completed','order_cancelled')),
+    CONSTRAINT chk_notification_status CHECK (statut IN ('pending','processing','sent','failed','cancelled')),
     CONSTRAINT chk_notification_attempts CHECK (tentatives <= 5),
     CONSTRAINT fk_notification_order FOREIGN KEY (id_commande)
         REFERENCES commande (id_commande) ON DELETE RESTRICT ON UPDATE RESTRICT,

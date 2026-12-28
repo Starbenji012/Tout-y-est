@@ -33,7 +33,7 @@ final class AdminOrderReadService
         $rows=$this->orders->listing($state,$cash,($page-1)*20);
         $visible=array_slice($rows,0,20);
         $related=$this->orders->relatedForPage(array_column($visible,'id_commande'));
-        $cards=array_map(fn(array $row):array=>$this->present($row,$related['payments'][(int)$row['id_commande']]??[],$related['deliveries'][(int)$row['id_commande']]??null,true),$visible);
+        $cards=array_map(function(array $row)use($related):array{$id=(int)$row['id_commande'];return $this->present($row,$related['payments'][$id]??[],$related['deliveries'][$id]??null,true);},$visible);
         return ['orders'=>$cards,'page'=>$page,'hasNext'=>count($rows)>20,'state'=>$state,'cash'=>$cash,'states'=>self::STATES,'filters'=>array_filter(['etat'=>$state,'encaisser'=>$cash?'1':'']),'pendingCourierRemittances'=>$this->actions?->hasPendingCourierRemittances()??false];
     }
 
@@ -46,7 +46,7 @@ final class AdminOrderReadService
         $images=$this->products?->productImages(array_column($items,'id_produit'))??[];
         foreach($items as &$item){$item['image']=$images[(int)$item['id_produit']][0]??null;$item['unit']=$this->amount($item['prix_unitaire_applique'],$row['devise_reference']);$item['lineTotal']=$this->amount($item['total_ligne'],$row['devise_reference']);} unset($item);
         $events=$this->journal->forOrder((int)$row['id_commande']);
-        foreach($events as &$event){$extra=json_decode($event['donnees_complementaires'],true);$event['label']=match($event['action']){'depart'=>'Départ de la tournée','incident'=>is_array($extra)&&($extra['type']??null)==='ecart_cash'?'Écart de caisse signalé — remise non validée':'Problème de livraison','return'=>'Retour du livreur','cash-collected'=>'Cash collecté par le livreur','cash-remitted'=>'Cash remis au gérant','assign'=>'Affectation du livreur','prepare'=>'Commande prête','ship'=>'Mise en livraison','deliver'=>'Livraison confirmée','collect-cash'=>'Encaissement confirmé','cancel'=>'Commande annulée',default=>'Événement de commande'};$event['details']=is_array($extra)?array_intersect_key($extra,array_flip(['motif','devise','montant','taux_usd_cdf','livreur','ancien_livreur','origine'])):[];} unset($event);
+        foreach($events as &$event){$extra=json_decode($event['donnees_complementaires'],true);$event['label']=match($event['action']){'depart'=>'Départ de la tournée','incident'=>is_array($extra)&&($extra['type']??null)==='ecart_cash'?'Écart de caisse signalé — remise non validée':'Problème de livraison','return'=>'Retour du livreur','cash-collected'=>'Cash collecté par le livreur','cash-remitted'=>'Cash remis au gérant','assign'=>'Affectation du livreur','prepare'=>'Commande prête','ship'=>'Mise en livraison','deliver'=>'Livraison confirmée','collect-cash'=>'Encaissement confirmé','cancel'=>'Commande annulée',default=>'Événement de commande'};$event['details']=is_array($extra)?array_intersect_key($extra,array_flip(['motif','devise','montant','taux_usd_cdf','livreur','ancien_livreur','origine','cloture','articles_remis_en_vente','articles_non_revendables'])):[];} unset($event);
         $actions=$this->actions?->availableActions($row,$order['payments'],$order['delivery'])??[];
         foreach($events as $event) unset($actions[$event['action']==='collect-cash'?'collectCash':$event['action']]);
         $couriers=isset($actions['ship'])?$this->actions->couriersForAssignment((int)$row['id_commande']):[];

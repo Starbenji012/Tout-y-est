@@ -3,7 +3,7 @@
   const forms = [...document.querySelectorAll('[data-order-action]')];
   const message = document.querySelector('[data-order-action-message]');
   if (!message) return;
-  const labels = {prepare:'Commande prête.', deliver:'La commande a été marquée comme livrée.', collectCash:'Paiement encaissé avec succès.', cancel:'La commande a été annulée.'};
+  const labels = {prepare:'Commande prête.', deliver:'La commande a été marquée comme livrée.', collectCash:'Paiement encaissé avec succès.', cancel:'La commande a été annulée.', closeUndelivered:'La commande non livrée a été clôturée.'};
   const storageKey = 'tout-y-est:admin-order-action';
   try {
     const flash = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
@@ -36,7 +36,7 @@
     if (!form.reportValidity()) return;
     const data = new FormData(form);
     const courier = select?.selectedOptions?.[0]?.textContent.trim() || '';
-    const confirmations = {prepare:'Commencer la préparation de cette commande ?',ship:`Confier la commande à ${courier} et la mettre en livraison ?`,deliver:'Confirmer que cette commande a réellement été livrée ?',collectCash:'Confirmer que le paiement a réellement été reçu ?',cancel:'Annuler cette commande ? Le stock sera restitué. Cette action est définitive.'};
+    const confirmations = {prepare:'Commencer la préparation de cette commande ?',ship:`Confier la commande à ${courier} et la mettre en livraison ?`,deliver:'Confirmer que cette commande a réellement été livrée ?',collectCash:'Confirmer que le paiement a réellement été reçu ?',cancel:'Annuler cette commande ? Le stock sera restitué. Cette action est définitive.',closeUndelivered:'Confirmer le retour physique de la commande et les décisions de remise en stock indiquées pour chaque article ? Le paiement reste non encaissé.'};
     confirmations.assign = 'Confirmer cette affectation avant le départ ?';
     confirmations.ship = 'Confirmer le départ réel avec le livreur déjà affecté ?';
     if (action !== 'prepare' && !window.confirm(confirmations[action])) return;

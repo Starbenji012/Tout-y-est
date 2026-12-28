@@ -13,6 +13,7 @@ final class OrderNotificationOutbox
 {
     private const MAX_ATTEMPTS = 5;
     private const RETRY_SECONDS = [60, 300, 900, 3600];
+    private const CANCELLATION_OBSOLETE_EVENTS = ['order_confirmed', 'delivery_started'];
 
     public function __construct(
         private readonly PDO $database,
@@ -59,6 +60,32 @@ final class OrderNotificationOutbox
             "Bonjour {$name},\n\nLa livraison de votre commande {$data['reference']} est marquée comme effectuée.\nCet e-mail confirme uniquement la livraison : l'encaissement et la remise de fonds au gérant restent des opérations distinctes.\n\nMerci d'avoir choisi Tout y est.");
     }
 
+    /** À appeler sous la transaction qui vient de rendre l'annulation effective. */
+    public function enqueueOrderCancelled(int $orderId, string $reason = ''): void
+    {
+        $data = $this->orderData($orderId);
+        $this->cancelObsoleteUnsentForOrder($orderId);
+        $name = $this->name($data['prenom'], $data['nom']);
+        $reason = trim($reason);
+        $reasonText = $reason === '' ? '' : "Motif : {$reason}\n\n";
+        $this->enqueue($orderId, 'order_cancelled', 'client', $data['email'], $name,
+            'Annulation de votre commande ' . $data['reference'],
+            "Bonjour {$name},\n\nVotre commande {$data['reference']} a été annulée.\n{$reasonText}Aucun paiement en espèces n'avait été encaissé.\n\nTout y est");
+        $this->enqueueManagerCancellation($orderId, 'order_cancelled',
+            'Commande annulée — ' . $data['reference'],
+            "La commande {$data['reference']} a été annulée.\n{$reasonText}Aucun paiement en espèces n'a été encaissé.");
+    }
+
+    private function enqueueManagerCancellation(int $orderId, string $event, string $subject, string $body): void
+    {
+        $manager = strtolower(trim($this->managerEmail));
+        if (filter_var($manager, FILTER_VALIDATE_EMAIL) === false) {
+            error_log('ORDER_NOTIFICATION_MANAGER_EMAIL_MISSING event=order_cancelled');
+            return;
+        }
+        $this->enqueue($orderId, $event, 'gerant', $manager, 'Gérant', $subject, $body);
+    }
+
     /** Traite un lot borné. Aucun appel SMTP n'est effectué pendant une transaction PDO. */
     public function processBatch(int $limit = 50): array
     {
@@ -67,6 +94,12 @@ final class OrderNotificationOutbox
         for ($i = 0; $i < $limit; $i++) {
             $job = $this->claim();
             if ($job === null) break;
+
+            // Best-effort guard for a cancellation committed just after the worker claimed the row.
+            if ($this->isObsoleteForCancelledOrder($job)) {
+                $this->markCancelled((int) $job['id_notification'], (string) $job['verrou_token'], true);
+                continue;
+            }
 
             try {
                 $sent = $this->sender->sendOrderNotification(
@@ -82,7 +115,7 @@ final class OrderNotificationOutbox
                 $counts['sent']++;
             } else {
                 $outcome = $this->markFailure($job);
-                $counts[$outcome]++;
+                if ($outcome !== 'cancelled') $counts[$outcome]++;
             }
         }
         return $counts;
@@ -122,9 +155,10 @@ final class OrderNotificationOutbox
     {
         $this->database->beginTransaction();
         try {
+            $this->cancelObsoleteUnsentForCancelledOrders();
             $this->database->exec("UPDATE notification_outbox SET statut='failed', verrou_token=NULL, verrou_expire_at=NULL, derniere_erreur='attempt_limit'
                 WHERE statut='processing' AND verrou_expire_at <= NOW() AND tentatives >= " . self::MAX_ATTEMPTS);
-            $query = $this->database->query("SELECT id_notification, destinataire_email, destinataire_nom, sujet, corps, tentatives
+            $query = $this->database->query("SELECT id_notification, id_commande, evenement, destinataire_email, destinataire_nom, sujet, corps, tentatives
                 FROM notification_outbox
                 WHERE tentatives < " . self::MAX_ATTEMPTS . " AND disponible_at <= NOW()
                   AND (statut='pending' OR (statut='processing' AND verrou_expire_at <= NOW()))
@@ -159,6 +193,10 @@ final class OrderNotificationOutbox
     private function markFailure(array $job): string
     {
         $attempt = (int) $job['tentatives'];
+        if ($this->isObsoleteForCancelledOrder($job)) {
+            $this->markCancelled((int) $job['id_notification'], (string) $job['verrou_token']);
+            return 'cancelled';
+        }
         $terminal = $attempt >= self::MAX_ATTEMPTS;
         $delay = self::RETRY_SECONDS[min(max(0, $attempt - 1), count(self::RETRY_SECONDS) - 1)];
         $query = $this->database->prepare("UPDATE notification_outbox
@@ -166,8 +204,62 @@ final class OrderNotificationOutbox
                 derniere_erreur='smtp_failed'
             WHERE id_notification=? AND statut='processing' AND verrou_token=?");
         $query->execute([$terminal ? 'failed' : 'pending', $delay, $job['id_notification'], $job['verrou_token']]);
+        // If cancellation committed between the first status check and the retry write,
+        // remove the newly pending retry without touching an independently owned lease.
+        if ($this->isObsoleteForCancelledOrder($job)) {
+            $this->cancelObsoletePendingNotification((int) $job['id_notification']);
+            return 'cancelled';
+        }
         error_log('ORDER_NOTIFICATION_SEND_FAILED id=' . (int) $job['id_notification'] . ' attempt=' . $attempt . ' terminal=' . ($terminal ? 'yes' : 'no'));
         return $terminal ? 'failed' : 'retry';
+    }
+
+    /** Must be called inside the business cancellation transaction. Existing rows remain as history. */
+    private function cancelObsoleteUnsentForOrder(int $orderId): void
+    {
+        $query = $this->database->prepare("UPDATE notification_outbox
+            SET statut='cancelled'
+            WHERE id_commande=? AND evenement IN ('order_confirmed','delivery_started') AND statut IN ('pending','failed')");
+        $query->execute([$orderId]);
+    }
+
+    /** Neutralizes legacy/stale pending notifications without locking order rows from the worker. */
+    private function cancelObsoleteUnsentForCancelledOrders(): void
+    {
+        $ids = $this->database->query("SELECT n.id_notification
+            FROM notification_outbox n
+            INNER JOIN commande c ON c.id_commande=n.id_commande
+            WHERE n.statut IN ('pending','failed') AND n.evenement IN ('order_confirmed','delivery_started') AND c.statut='annulee'
+            ORDER BY n.id_notification LIMIT 500")->fetchAll(PDO::FETCH_COLUMN);
+        if ($ids === []) return;
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $query = $this->database->prepare("UPDATE notification_outbox SET statut='cancelled'
+            WHERE statut IN ('pending','failed') AND id_notification IN ({$placeholders})");
+        $query->execute(array_map('intval', $ids));
+    }
+
+    private function cancelObsoletePendingNotification(int $notificationId): void
+    {
+        $query = $this->database->prepare("UPDATE notification_outbox SET statut='cancelled'
+            WHERE id_notification=? AND statut IN ('pending','failed') AND evenement IN ('order_confirmed','delivery_started')");
+        $query->execute([$notificationId]);
+    }
+
+    private function isObsoleteForCancelledOrder(array $job): bool
+    {
+        if (!in_array((string) ($job['evenement'] ?? ''), self::CANCELLATION_OBSOLETE_EVENTS, true)) return false;
+        $query = $this->database->prepare("SELECT statut FROM commande WHERE id_commande=?");
+        $query->execute([(int) $job['id_commande']]);
+        return $query->fetchColumn() === 'annulee';
+    }
+
+    private function markCancelled(int $id, string $token, bool $undoUnsentClaim = false): void
+    {
+        $query = $this->database->prepare("UPDATE notification_outbox
+            SET statut='cancelled', tentatives=IF(?=1 AND tentatives>0,tentatives-1,tentatives),
+                verrou_token=NULL, verrou_expire_at=NULL
+            WHERE id_notification=? AND statut='processing' AND verrou_token=?");
+        $query->execute([$undoUnsentClaim ? 1 : 0, $id, $token]);
     }
 
     private function name(string $first, string $last): string

@@ -24,6 +24,9 @@
 .admin-orders__check { display:flex; align-items:center; gap:var(--spacing-sm); min-height:var(--control-height); }
 .admin-orders__list,.admin-orders__stack { display:grid; gap:var(--spacing-md); min-width:0; align-content:start; }
 .admin-order-card { min-width:0; padding:var(--spacing-md); background:var(--brand-gray-100); border:var(--border); border-radius:var(--radius-card); overflow-wrap:anywhere; }
+.admin-order-dispositions { display:grid; gap:var(--spacing-sm); margin:var(--spacing-sm) 0; padding:var(--spacing-md); border:var(--border); border-radius:var(--radius-card); }
+.admin-order-disposition { display:grid; gap:var(--spacing-xs); padding:var(--spacing-sm); border:var(--border); border-radius:var(--radius-field); }
+.admin-order-disposition label { display:flex; align-items:flex-start; gap:var(--spacing-sm); }
 .admin-order-card > header { display:flex; justify-content:space-between; flex-wrap:wrap; gap:var(--spacing-md); }
 .admin-orders__facts { display:grid; gap:var(--spacing-md); margin-block:var(--spacing-md); }
 /* Cartes de liste compactes, sans modifier les cartes du détail. */
