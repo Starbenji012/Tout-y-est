@@ -29,9 +29,32 @@
                 </section>
             <?php endif; ?>
             <div class="customer-order-payment"><h2>Paiement</h2><dl class="customer-order__facts"><div><dt>Mode</dt><dd><?= $escape($order['paymentMode']) ?></dd></div><div><dt>État</dt><dd><?= $escape($order['paymentStatus']) ?></dd></div></dl></div>
+            <?php $claimData=$orderClaims??['claims'=>[],'canCreate'=>false,'claimFlash'=>null]; ?>
+            <?php if(!empty($claimData['claimFlash']['success'])): ?><p class="customer-claim__notice customer-claim__notice--success" role="status"><?= $escape($claimData['claimFlash']['success']) ?></p><?php elseif(!empty($claimData['claimFlash']['error'])): ?><p class="customer-claim__notice customer-claim__notice--error" role="alert"><?= $escape($claimData['claimFlash']['error']) ?></p><?php endif; ?>
+            <?php if(!empty($claimData['claims'])): ?><section class="customer-claim customer-claim__history" aria-labelledby="customer-claim-history-title"><h2 id="customer-claim-history-title">Mes réclamations</h2>
+                <?php foreach($claimData['claims'] as $claim): ?><article class="customer-claim__item"><header><div class="customer-claim__item-meta"><p class="customer-order__muted">Envoyée le <?= $escape($claim['dateLabel']) ?></p><p><strong>Motif :</strong> <?= $escape($claim['reasonLabel']) ?></p></div><span class="customer-claim__status"><?= $escape($claim['statusLabel']) ?></span></header>
+                    <div class="customer-claim__description"><strong>Description du problème</strong><p><?= nl2br($escape($claim['description'])) ?></p></div>
+                    <?php if($claim['statut']==='cloturee'): ?><div class="customer-claim__response"><strong>Réponse du gérant</strong><p><?= nl2br($escape($claim['reponse_client']??'')) ?></p></div><?php endif; ?>
+                </article><?php endforeach; ?>
+            </section><?php endif; ?>
+            <?php if(!empty($claimData['canCreate'])): $oldClaim=$claimData['claimFlash']['old']??[]; ?>
+                <details class="customer-claim customer-claim__composer"<?= !empty($claimData['claimFlash']['error'])?' open':'' ?>>
+                    <summary class="customer-claim__toggle btn btn-secondary"><?= !empty($claimData['claims'])?'Faire une nouvelle réclamation':'Faire une réclamation' ?></summary>
+                    <div class="customer-claim__composer-content"><h2 id="customer-claim-form-title">Décrire le problème</h2><p>Expliquez-nous le problème rencontré avec cette commande.</p>
+                    <form method="post" action="/compte/commande/reclamation" class="customer-claim__form">
+                        <input type="hidden" name="_token" value="<?= $escape(\App\Middleware\CsrfMiddleware::token()) ?>"><input type="hidden" name="commande" value="<?= (int)$order['id'] ?>">
+                        <label for="claim-reason">Motif</label><select id="claim-reason" name="motif" required><option value="">Choisir un motif</option><?php foreach(['produit_endommage'=>'Produit endommagé','produit_non_conforme'=>'Produit non conforme','article_manquant'=>'Article manquant','autre'=>'Autre problème'] as $value=>$label): ?><option value="<?= $value ?>"<?= ($oldClaim['motif']??'')===$value?' selected':'' ?>><?= $label ?></option><?php endforeach; ?></select>
+                        <label for="claim-description">Description du problème</label><textarea id="claim-description" name="description" rows="5" maxlength="2000" required><?= $escape($oldClaim['description']??'') ?></textarea>
+                        <button class="btn btn-primary" type="submit">Envoyer la réclamation</button>
+                    </form>
+                    </div>
+                </details>
+            <?php endif; ?>
             <?php if (!empty($contactWhatsapp)): ?>
+                <div class="customer-order-contact">
                 <?php if($order['status']==='En livraison'): ?><p class="customer-order__muted">Votre commande est déjà partie. Pour signaler un refus ou un problème de livraison, contactez le gérant.</p><?php endif; ?>
                 <?php $whatsappText=$order['status']==='En livraison'?'Bonjour, je vous contacte au sujet d’un problème concernant ma commande '.$order['number'].'.':'Bonjour, je vous contacte au sujet de ma commande '.$order['number'].'.';$button = ['label'=>'Contacter le gérant sur WhatsApp','href'=>'https://wa.me/'.$escape($contactWhatsapp).'?text='.rawurlencode($whatsappText),'variant'=>'secondary','icon'=>'message-circle','attributes'=>['target'=>'_blank','rel'=>'noopener noreferrer']]; require dirname(__DIR__).'/components/button.php'; ?>
+                </div>
             <?php endif; ?>
             <?php if($order['status']==='Annulée'): ?><section class="customer-order-cancellation" aria-labelledby="order-cancelled-title"><h2 id="order-cancelled-title">Commande annulée</h2><p><strong>Motif :</strong> <?= $escape($order['cancellationReason']?:'Motif non renseigné') ?></p></section><?php endif; ?>
             <?php if (!empty($order['canCancel'])): ?>

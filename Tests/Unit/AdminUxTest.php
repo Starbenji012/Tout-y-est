@@ -30,9 +30,22 @@ $assert(substr_count($cards,'aria-label="Voir la commande')===6&&str_contains($c
 $assert(str_contains($cards,'admin-order-status--positive')&&str_contains($cards,'admin-order-status--negative')&&str_contains($cards,'admin-order-status--pending'),'Tons états séparés');
 $assert(str_contains($cards,'61 250 FC')&&str_contains($cards,'Client TEST')&&str_contains($cards,'07/11/2026 à 17:15'),'Informations secondaires conservées');
 $header=file_get_contents($root.'/App/views/components/header.php');
-$assert(substr_count($header,'if ($showAdminBridge ?? false)')===2,'Pont desktop et mobile conditionnel');
+$assert(substr_count($header,'if ($showAdminBridge ?? false)')===2,'Pont administration desktop et mobile conditionnel');
+$assert(substr_count($header,'href="/admin/commandes"')===2&&substr_count($header,'data-lucide="layout-dashboard"')===2&&substr_count($header,'Espace administration')>=2,'Lien Administration avec icône et libellé explicite');
+$assert(strpos($header,'Mon compte')<strpos($header,'Espace administration'),'Lien Administration placé à proximité de Mon compte');
+$sessionHeader='';
+foreach([false,true] as $adminBridge){ob_start();$showAdminBridge=$adminBridge;require $root.'/App/views/components/header.php';$sessionHeader=(string)ob_get_clean();$adminLinks=substr_count($sessionHeader,'href="/admin/commandes"');$assert($adminLinks===($adminBridge?2:0),$adminBridge?'Pont rendu pour le booléen Admin serveur':'Aucun pont rendu sans autorisation Admin serveur');}
 $controller=file_get_contents($root.'/App/core/Controller.php');
 $assert(str_contains($controller,'accessForUser((int)$user[\'id\'])'),'Droits du pont relus serveur');
+$assert(str_contains($controller,'$showAdminBridge = false;')&&str_contains($controller,"\$layout === 'main'"),'Pont absent par défaut et limité au layout boutique');
+$adminAccessSource=file_get_contents($root.'/App/services/AdminAccessService.php');
+$assert(str_contains($adminAccessSource,"role'] !== 'admin'")&&str_contains($adminAccessSource,"['actif','active']"),'Seul un administrateur actif reçoit le pont');
+$accessRoute=file_get_contents($root.'/App/controllers/Admin/AccessController.php');
+$assert(str_contains($accessRoute,'$access->requireCurrentAdmin()'),'Accès direct Admin toujours gardé côté serveur');
+$adminCss=file_get_contents($root.'/Public/assets/css/admin.css');
+$assert(str_contains($adminCss,'.admin-header__brand > .brand-component { width:100%; min-width:0; max-width:100%; }')&&str_contains($adminCss,'.admin-header .brand-name,.admin-header .brand-slogan { white-space:normal; overflow-wrap:anywhere; }')&&!str_contains($adminCss,'overflow-x:hidden'),'Sidebar dimensionnée par ses contenus, sans masquage du débordement');
+$headerCss=file_get_contents($root.'/Public/assets/css/header.css');
+$assert(str_contains($headerCss,'.header-action--admin .header-action__label')&&str_contains($headerCss,'max-width: 7.5rem'),'Libellé Administration repliable dans le header desktop');
 $entry=file_get_contents($root.'/Public/index.php');
 $assert(str_contains($entry,"str_starts_with(\$requestPath,'/admin/')"),'Protection commune pages Admin');
 $list=file_get_contents($root.'/App/views/admin/orders.php');$assert(str_contains($list,'<noscript>')&&!str_contains($list,"'label'=>'Filtrer'"),'Fallback seulement sans JS');

@@ -22,7 +22,6 @@ $siteSocialLinks = array_values(array_filter(
     <div class="top-bar">
         <div class="container top-bar__inner">
             <div class="top-bar__highlights" aria-label="Informations commerciales">
-                <?php if ($showAdminBridge ?? false): ?><a href="/admin/commandes">Administration</a><?php endif; ?>
                 <span>Bienvenue chez Tout y est</span>
                 <span class="top-bar__item">
                     <i data-lucide="truck" aria-hidden="true"></i>
@@ -90,6 +89,12 @@ $siteSocialLinks = array_values(array_filter(
                     </span>
                     <span class="header-action__label">Mon compte</span>
                 </a>
+                <?php if ($showAdminBridge ?? false): ?>
+                    <a class="header-action header-action--desktop header-action--admin" href="/admin/commandes" aria-label="Espace administration">
+                        <span class="header-action__icon"><i data-lucide="layout-dashboard" aria-hidden="true"></i></span>
+                        <span class="header-action__label">Espace administration</span>
+                    </a>
+                <?php endif; ?>
                 <a class="header-action header-action--cart<?= $activePage === 'cart' ? ' is-active' : '' ?>" href="/panier" aria-label="Panier, 0 produit" data-cart-link<?= $activePage === 'cart' ? ' aria-current="page"' : '' ?>>
                     <span class="header-action__icon">
                         <i data-lucide="shopping-cart" aria-hidden="true"></i>
@@ -144,7 +149,6 @@ $siteSocialLinks = array_values(array_filter(
         <?php require __DIR__ . '/category-navigation.php'; ?>
 
         <ul class="container site-navigation__list site-navigation__personal" aria-label="Actions personnelles">
-            <?php if ($showAdminBridge ?? false): ?><li class="site-navigation__mobile-action"><a class="site-navigation__link" href="/admin/commandes">Administration</a></li><?php endif; ?>
             <li class="site-navigation__mobile-action site-navigation__mobile-action--first">
                 <a class="site-navigation__link<?= $activePage === 'favorites' ? ' is-active' : '' ?>" href="/favoris" aria-label="Favoris, 0 article" data-favorites-link<?= $activePage === 'favorites' ? ' aria-current="page"' : '' ?>>
                     <span class="header-action__icon">
@@ -162,6 +166,7 @@ $siteSocialLinks = array_values(array_filter(
                     Mon compte
                 </a>
             </li>
+            <?php if ($showAdminBridge ?? false): ?><li class="site-navigation__mobile-action"><a class="site-navigation__link" href="/admin/commandes"><i data-lucide="layout-dashboard" aria-hidden="true"></i><span>Espace administration</span></a></li><?php endif; ?>
             <li class="site-navigation__mobile-action">
                 <a class="site-navigation__link<?= $activePage === 'cart' ? ' is-active' : '' ?>" href="/panier" aria-label="Panier, 0 produit" data-cart-link<?= $activePage === 'cart' ? ' aria-current="page"' : '' ?>>
                     <span class="header-action__icon">

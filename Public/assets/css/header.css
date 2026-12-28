@@ -365,6 +365,12 @@
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 
+.header-action--admin .header-action__label {
+  max-width: 7.5rem;
+  white-space: normal;
+  line-height: 1.2;
+}
+
 .header-action__icon > svg {
   width: var(--icon-size);
   height: var(--icon-size);

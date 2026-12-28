@@ -76,6 +76,40 @@ final class OrderNotificationOutbox
             "La commande {$data['reference']} a été annulée.\n{$reasonText}Aucun paiement en espèces n'a été encaissé.");
     }
 
+    /** À appeler dans la transaction qui vient d'enregistrer la réclamation. */
+    public function enqueueClaimReceived(int $claimId): void
+    {
+        $data = $this->claimData($claimId);
+        $name = $this->name($data['prenom'], $data['nom']);
+        $key = 'reclamation:' . (int) $data['id_reclamation'];
+        $reason = self::claimReason((string) $data['motif']);
+        $this->enqueue((int) $data['id_commande'], 'claim_received', 'client', $data['email'], $name,
+            'Votre réclamation pour la commande ' . $data['reference'],
+            "Bonjour {$name},\n\nNous avons reçu votre réclamation concernant la commande {$data['reference']}.\nMotif : {$reason}\nNous vous informerons de sa clôture par e-mail.\n\nTout y est",
+            $key);
+
+        $manager = strtolower(trim($this->managerEmail));
+        if (filter_var($manager, FILTER_VALIDATE_EMAIL) === false) {
+            error_log('ORDER_NOTIFICATION_MANAGER_EMAIL_MISSING event=claim_received');
+            return;
+        }
+        $this->enqueue((int) $data['id_commande'], 'claim_received', 'gerant', $manager, 'Gérant',
+            'Nouvelle réclamation — ' . $data['reference'],
+            "Une réclamation a été reçue pour la commande {$data['reference']}.\nMotif : {$reason}\nDescription :\n{$data['description']}\n",
+            $key);
+    }
+
+    /** À appeler dans la transaction qui clôt la réclamation. */
+    public function enqueueClaimClosed(int $claimId): void
+    {
+        $data = $this->claimData($claimId);
+        $name = $this->name($data['prenom'], $data['nom']);
+        $this->enqueue((int) $data['id_commande'], 'claim_closed', 'client', $data['email'], $name,
+            'Réponse à votre réclamation — ' . $data['reference'],
+            "Bonjour {$name},\n\nVotre réclamation concernant la commande {$data['reference']} est clôturée.\nRéponse du gérant :\n{$data['reponse_client']}\n\nTout y est",
+            'reclamation:' . (int) $data['id_reclamation']);
+    }
+
     private function enqueueManagerCancellation(int $orderId, string $event, string $subject, string $body): void
     {
         $manager = strtolower(trim($this->managerEmail));
@@ -121,18 +155,42 @@ final class OrderNotificationOutbox
         return $counts;
     }
 
-    private function enqueue(int $orderId, string $event, string $recipientRole, string $email, string $name, string $subject, string $body): void
+    private function enqueue(int $orderId, string $event, string $recipientRole, string $email, string $name, string $subject, string $body, string $deduplicationKey = 'commande'): void
     {
         if (!$this->database->inTransaction()) throw new \LogicException('L’outbox exige la transaction de la transition métier.');
         $email = strtolower(trim($email));
         if ($orderId < 1 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) return;
         $query = $this->database->prepare(
             "INSERT INTO notification_outbox
-                (id_commande, evenement, destinataire_role, destinataire_email, destinataire_nom, sujet, corps)
-             VALUES (?, ?, ?, ?, ?, ?, ?)
+                (id_commande, evenement, destinataire_role, destinataire_email, destinataire_nom, sujet, corps, cle_deduplication)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE id_notification = id_notification",
         );
-        $query->execute([$orderId, $event, $recipientRole, $email, $name, $subject, $body]);
+        $query->execute([$orderId, $event, $recipientRole, $email, $name, $subject, $body, $deduplicationKey]);
+    }
+
+    private function claimData(int $claimId): array
+    {
+        if (!$this->database->inTransaction()) throw new \LogicException('La réclamation doit être préparée dans sa transaction métier.');
+        $query = $this->database->prepare('SELECT r.id_reclamation,r.id_commande,r.motif,r.description,r.reponse_client,
+                c.numero_commande AS reference,u.email,u.nom,u.prenom
+            FROM reclamation r JOIN commande c ON c.id_commande=r.id_commande
+            JOIN utilisateur u ON u.id_utilisateur=r.id_utilisateur
+            WHERE r.id_reclamation=? FOR UPDATE');
+        $query->execute([$claimId]);
+        $row = $query->fetch(PDO::FETCH_ASSOC);
+        if (!$row) throw new \DomainException('Données de notification de réclamation introuvables.');
+        return $row;
+    }
+
+    private static function claimReason(string $reason): string
+    {
+        return match ($reason) {
+            'produit_endommage' => 'Produit endommagé',
+            'produit_non_conforme' => 'Produit non conforme',
+            'article_manquant' => 'Article manquant',
+            default => 'Autre problème',
+        };
     }
 
     private function orderData(int $orderId): array

@@ -97,6 +97,11 @@ require_once dirname(__DIR__) . '/App/controllers/PaymentController.php';
 require_once dirname(__DIR__) . '/App/services/CustomerOrderService.php';
 require_once dirname(__DIR__) . '/App/controllers/CustomerOrderController.php';
 require_once dirname(__DIR__) . '/App/services/CustomerCancellationService.php';
+require_once dirname(__DIR__) . '/App/models/CustomerClaim.php';
+require_once dirname(__DIR__) . '/App/services/CustomerClaimService.php';
+require_once dirname(__DIR__) . '/App/services/AdminClaimService.php';
+require_once dirname(__DIR__) . '/App/controllers/CustomerClaimController.php';
+require_once dirname(__DIR__) . '/App/controllers/Admin/ClaimController.php';
 require_once dirname(__DIR__) . '/App/controllers/CustomerCancellationController.php';
 require_once dirname(__DIR__) . '/App/models/Favorite.php';
 require_once dirname(__DIR__) . '/App/models/Product.php';
@@ -211,6 +216,9 @@ $adminCourierService = $database instanceof PDO ? new \App\Services\AdminCourier
 $adminCategoryService = $database instanceof PDO ? new \App\Services\AdminCategoryService($adminAccess,new \App\Models\AdminCategory($database)) : null;
 $adminOrderReadService = $database instanceof PDO ? new \App\Services\AdminOrderReadService(new \App\Services\AdminAccessService($userModel),new \App\Models\AdminOrderRead($database),new \App\Models\OrderItem($database),new \App\Models\Delivery($database),new \App\Models\Payment($database),new \App\Models\AdminOrderJournal($database),$moneyService,$productService,$adminOrderService) : null;
 $customerCancellationService=$database instanceof PDO?new \App\Services\CustomerCancellationService($database,$orderNotificationOutbox):null;
+$customerClaimModel=$database instanceof PDO?new \App\Models\CustomerClaim($database):null;
+$customerClaimService=$database instanceof PDO&&$customerClaimModel instanceof \App\Models\CustomerClaim?new \App\Services\CustomerClaimService($database,$customerClaimModel,$orderNotificationOutbox):null;
+$adminClaimService=$database instanceof PDO&&$customerClaimModel instanceof \App\Models\CustomerClaim?new \App\Services\AdminClaimService($database,$adminAccess,$customerClaimModel,$orderNotificationOutbox):null;
 $customerOrderService = $database instanceof PDO ? new \App\Services\CustomerOrderService(new \App\Models\Order($database), new \App\Models\OrderItem($database), new \App\Models\Delivery($database), $moneyService, $productService, $orderService,new \App\Models\AdminOrderJournal($database)) : null;
 $deliveryZoneService = new \App\Services\DeliveryZoneService(
     $userModel,

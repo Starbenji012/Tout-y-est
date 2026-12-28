@@ -31,6 +31,7 @@
                 <?php if (!defined('APP_DELIVERY_WORKFLOW_MODE') || APP_DELIVERY_WORKFLOW_MODE === 'courier'): ?><a href="/admin/livreurs"<?= ($adminPage ?? '') === 'couriers' ? ' aria-current="page"' : '' ?>><i data-lucide="truck" aria-hidden="true"></i><span>Livreurs</span></a><?php endif; ?>
                   <?php if (($pendingCourierRemittances ?? false) === true): ?><a href="/admin/remises-cash"<?= str_starts_with($adminCurrentPath, '/admin/remises-cash') ? ' aria-current="page"' : '' ?>><i data-lucide="banknote" aria-hidden="true"></i><span>Remises cash</span></a><?php endif; ?>
                 <a href="/admin/categories"<?= ($adminPage ?? '') === 'categories' ? ' aria-current="page"' : '' ?>><i data-lucide="tags" aria-hidden="true"></i><span>Catégories</span></a>
+                <a href="/admin/reclamations"<?= ($adminPage ?? '') === 'claims' ? ' aria-current="page"' : '' ?>><i data-lucide="message-square-warning" aria-hidden="true"></i><span>Réclamations</span></a>
                 </div>
                 <div class="admin-header__utilities">
                 <a class="admin-header__shop" href="/boutique"><i data-lucide="arrow-up-right" aria-hidden="true"></i><span>Voir la boutique</span></a>

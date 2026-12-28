@@ -38,6 +38,8 @@ $productController = new ProductController($productService, $request);
 /** @var \App\Services\AdminOrderService|null $adminOrderService */
 $adminOrderController = new \App\Controllers\Admin\OrderController($adminOrderService, $request);
 $customerCancellationController=new \App\Controllers\CustomerCancellationController($customerCancellationService??null,$request);
+$customerClaimController=new \App\Controllers\CustomerClaimController($customerClaimService??null,$request);
+$adminClaimController=new \App\Controllers\Admin\ClaimController($adminClaimService??null,$request);
 /** @var \App\Services\AdminOrderReadService|null $adminOrderReadService */
 $adminOrderReadController = new \App\Controllers\Admin\OrderReadController($adminOrderReadService, $request);
 /** @var \App\Services\AdminCourierService|null $adminCourierService */
@@ -73,6 +75,9 @@ return [
     '/admin/categories/enregistrer' => [$adminCategoryController,'save'],
     '/admin/categories/desactiver' => [$adminCategoryController,'deactivate'],
     '/admin/categories/statut' => [$adminCategoryController,'status'],
+    '/admin/reclamations' => [$adminClaimController,'index'],
+    '/admin/reclamation' => [$adminClaimController,'detail'],
+    '/admin/reclamations/traiter' => [$adminClaimController,'update'],
     '/admin' => [$adminOrderReadController, 'index'],
     '/admin/commandes' => [$adminOrderReadController, 'index'],
     '/admin/commande' => [$adminOrderReadController, 'detail'],
@@ -84,8 +89,9 @@ return [
     '/api/admin/commandes/annuler' => [$adminOrderController, 'cancel'],
     '/api/admin/commandes/cloturer-non-livree' => [$adminOrderController, 'closeUndelivered'],
     '/compte/commandes' => ['handler' => [new \App\Controllers\CustomerOrderController($customerOrderService, $request), 'index'], 'middleware' => ['auth']],
-    '/compte/commande' => ['handler' => [new \App\Controllers\CustomerOrderController($customerOrderService, $request, (string) ($appConfig['contact_whatsapp'] ?? '')), 'detail'], 'middleware' => ['auth']],
+    '/compte/commande' => ['handler' => [new \App\Controllers\CustomerOrderController($customerOrderService, $request, (string) ($appConfig['contact_whatsapp'] ?? ''),$customerClaimService), 'detail'], 'middleware' => ['auth']],
     '/compte/commande/annuler' => ['handler'=>[$customerCancellationController,'cancel'],'middleware'=>['auth']],
+    '/compte/commande/reclamation' => ['handler'=>[$customerClaimController,'create'],'middleware'=>['auth']],
     '/api/checkout/confirmer-cash' => [new \App\Controllers\PaymentController($paymentService, $request, $moneyService), 'confirmCash'],
     '/checkout/confirmation' => [new \App\Controllers\PaymentController($paymentService, $request, $moneyService), 'confirmation'],
     '/api/checkout/commande' => [new \App\Controllers\OrderController($orderService, $request), 'create'],

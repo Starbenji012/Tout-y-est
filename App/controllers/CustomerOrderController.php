@@ -4,12 +4,13 @@ namespace App\Controllers;
 
 use App\Core\{Controller, Request, Response, Session};
 use App\Services\CustomerOrderService;
+use App\Services\CustomerClaimService;
 use DomainException;
 use Throwable;
 
 final class CustomerOrderController extends Controller
 {
-    public function __construct(private readonly ?CustomerOrderService $orders, private readonly Request $request, private readonly string $contactWhatsapp = '') {}
+    public function __construct(private readonly ?CustomerOrderService $orders, private readonly Request $request, private readonly string $contactWhatsapp = '', private readonly ?CustomerClaimService $claims = null) {}
     public function index(): void { $this->show(false); }
     public function detail(): void { $this->show(true); }
 
@@ -24,6 +25,10 @@ final class CustomerOrderController extends Controller
         try {
             $data = $detail ? $this->orders->detail($userId, $this->request->queryInteger('commande')) : $this->orders->listing($userId, $this->request->queryInteger('page'), $this->request->queryParameters());
             if ($detail) {
+                $claimData=$this->claims?->forOrder($userId,(int)$data['order']['id'])??['claims'=>[],'canCreate'=>false,'hasOpen'=>false];
+                $flash=Session::get('_customer_claim_flash');Session::remove('_customer_claim_flash');
+                if(is_array($flash)&&(int)($flash['orderId']??0)===(int)$data['order']['id'])$claimData['claimFlash']=$flash;
+                $data['orderClaims']=$claimData;
                 $whatsapp = preg_replace('/\\D+/', '', $this->contactWhatsapp) ?? '';
                 $data['contactWhatsapp'] = preg_match('/^[1-9][0-9]{6,14}$/D', $whatsapp) ? $whatsapp : '';
             }
