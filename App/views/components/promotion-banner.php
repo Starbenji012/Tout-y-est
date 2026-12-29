@@ -5,12 +5,10 @@ $promotionBannerId = (string) ($promotionBannerConfig['id'] ?? 'promotion-banner
 $promotionBannerTitle = (string) ($promotionBannerConfig['title'] ?? '');
 $promotionBannerText = (string) ($promotionBannerConfig['text'] ?? '');
 $promotionBannerAction = $promotionBannerConfig['action'] ?? null;
-$promotionBannerCountdown = $promotionBannerConfig['countdown'] ?? [
-    ['value' => '00', 'label' => 'Jours'],
-    ['value' => '00', 'label' => 'Heures'],
-    ['value' => '00', 'label' => 'Minutes'],
-    ['value' => '00', 'label' => 'Secondes'],
-];
+$promotionBannerEnd = $promotionBannerConfig['promotionEndIso'] ?? null;
+$promotionBannerServerNow = $promotionBannerConfig['promotionServerNowIso'] ?? null;
+$promotionBannerHasCountdown = is_string($promotionBannerEnd) && $promotionBannerEnd !== ''
+    && is_string($promotionBannerServerNow) && $promotionBannerServerNow !== '';
 ?>
 
 <aside class="promotion-banner" aria-labelledby="<?= htmlspecialchars($promotionBannerId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-motion="side">
@@ -26,17 +24,17 @@ $promotionBannerCountdown = $promotionBannerConfig['countdown'] ?? [
         <?php endif; ?>
     </div>
 
-    <div class="promotion-banner__timer" aria-label="Compte à rebours promotionnel bientôt disponible">
-        <p class="promotion-banner__timer-label">Fin de l'offre dans</p>
-        <div class="promotion-banner__countdown" aria-hidden="true">
-            <?php foreach ($promotionBannerCountdown as $countdownItem): ?>
-                <span class="promotion-banner__countdown-item">
-                    <strong><?= htmlspecialchars((string) ($countdownItem['value'] ?? '00'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></strong>
-                    <small><?= htmlspecialchars((string) ($countdownItem['label'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></small>
-                </span>
-            <?php endforeach; ?>
+    <?php if ($promotionBannerHasCountdown): ?>
+    <div class="promotion-banner__timer" aria-label="Compte à rebours jusqu'à la prochaine fin d'offre">
+        <p class="promotion-banner__timer-label">Prochaine fin d'offre dans</p>
+        <div class="promotion-banner__countdown" data-promotion-countdown data-promotion-banner-countdown data-promotion-end="<?= htmlspecialchars($promotionBannerEnd, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-promotion-server-now="<?= htmlspecialchars($promotionBannerServerNow, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" aria-hidden="true">
+            <span class="promotion-banner__countdown-item"><strong data-promotion-days>—</strong><small>Jours</small></span>
+            <span class="promotion-banner__countdown-item"><strong data-promotion-hours>—</strong><small>Heures</small></span>
+            <span class="promotion-banner__countdown-item"><strong data-promotion-minutes>—</strong><small>Minutes</small></span>
+            <span class="promotion-banner__countdown-item"><strong data-promotion-seconds>—</strong><small>Secondes</small></span>
         </div>
     </div>
+    <?php endif; ?>
 </aside>
 
-<?php unset($promotionBanner, $promotionBannerConfig, $promotionBannerId, $promotionBannerTitle, $promotionBannerText, $promotionBannerAction, $promotionBannerCountdown, $countdownItem, $button); ?>
+<?php unset($promotionBanner, $promotionBannerConfig, $promotionBannerId, $promotionBannerTitle, $promotionBannerText, $promotionBannerAction, $promotionBannerEnd, $promotionBannerServerNow, $promotionBannerHasCountdown, $button); ?>

@@ -62,16 +62,14 @@ $status = match ($order['statut']) {
                         <small>SKU : <?= $escape($line['sku_snapshot']) ?></small>
                         <?php if (!empty($line['description_variante_snapshot'])): ?><small>Options : <?= $escape($line['description_variante_snapshot']) ?></small><?php endif; ?>
                         <small>Quantité : <?= (int) $line['quantite'] ?></small>
-                        <span>$<?= $escape($line['prix_unitaire_applique']) ?> / unité</span>
-                        <strong>$<?= $escape($line['total_ligne']) ?></strong>
+                        <?php if (!empty($line['originalUnit'])): ?><del class="promotion-price-original"><?= $escape($line['originalUnit']) ?> / unité</del><?php endif; ?>
+                        <span class="promotion-price-applied"><?= $escape($line['appliedUnit']) ?> / unité</span>
+                        <?php if (!empty($line['discounted'])): ?><small class="promotion-price-note">Réduction<?= !empty($line['promotionPercentage']) ? ' (' . $escape(str_replace('.', ',', $line['promotionPercentage'])) . ' %)' : '' ?> : −<?= $escape($line['savings'] ?? '') ?> au total<?= empty($line['promotionPercentage']) ? ' · pourcentage non enregistré' : '' ?></small><?php endif; ?>
+                        <strong><?= $escape($line['lineTotal']) ?></strong>
                     </div>
                 </li><?php endforeach; ?>
             </ul>
-            <dl class="checkout-totals">
-                <div><dt>Sous-total</dt><dd>$<?= $escape($order['sous_total']) ?></dd></div>
-                <div><dt>Livraison</dt><dd>$<?= $escape($order['frais_livraison']) ?></dd></div>
-                <div class="checkout-grand-total"><dt>Total</dt><dd><?= $escape($order['totalFormatted']) ?></dd></div>
-            </dl>
+            <?php $priceBreakdown = $pricing; require dirname(__DIR__) . '/components/order-price-breakdown.php'; ?>
             <p class="checkout-cdf"><?= $escape($order['cdfFormatted']) ?></p>
             <p class="checkout-help checkout-payment-summary__rate">1 USD = <?= $escape($rateLabel) ?> FC</p>
             <a class="checkout-payment__return" href="/panier">Retrouver mon panier <i data-lucide="arrow-right" aria-hidden="true"></i></a>

@@ -19,8 +19,9 @@ $database->exec('CREATE TEMPORARY TABLE ligne_panier (id_ligne_panier BIGINT UNS
 $database->exec('CREATE TEMPORARY TABLE categorie (id_categorie BIGINT UNSIGNED PRIMARY KEY, nom VARCHAR(100), slug VARCHAR(120), statut VARCHAR(20))');
 $database->exec('CREATE TEMPORARY TABLE produit (id_produit BIGINT UNSIGNED PRIMARY KEY, id_categorie BIGINT UNSIGNED, nom VARCHAR(180), slug VARCHAR(220), description TEXT, statut VARCHAR(20), date_creation DATETIME)');
 $database->exec('CREATE TEMPORARY TABLE variante_produit (id_variante BIGINT UNSIGNED PRIMARY KEY, id_produit BIGINT UNSIGNED, sku VARCHAR(100), prix_reference DECIMAL(12,2), stock INT UNSIGNED, statut VARCHAR(20), devise_reference CHAR(3) DEFAULT \'USD\')');
-$database->exec('CREATE TEMPORARY TABLE promotion (id_promotion BIGINT UNSIGNED PRIMARY KEY, pourcentage DECIMAL(5,2), date_debut DATETIME, date_fin DATETIME, statut VARCHAR(20))');
+$database->exec('CREATE TEMPORARY TABLE promotion (id_promotion BIGINT UNSIGNED PRIMARY KEY, nom VARCHAR(150), pourcentage DECIMAL(5,2), date_debut DATETIME, date_fin DATETIME, statut VARCHAR(20), dates_utc_confirmees TINYINT UNSIGNED NOT NULL DEFAULT 0)');
 $database->exec('CREATE TEMPORARY TABLE beneficier (id_produit BIGINT UNSIGNED, id_promotion BIGINT UNSIGNED)');
+$database->exec('CREATE TEMPORARY TABLE promotion_categorie (id_promotion BIGINT UNSIGNED, id_categorie BIGINT UNSIGNED)');
 $database->exec("INSERT INTO utilisateur (id_utilisateur,nom,prenom,email,telephone,mot_de_passe,role,statut) VALUES (90001,'TEST','Alice','alice@example.invalid','+243812345678','unused','client','actif'),(90002,'TEST','Bob','bob@example.invalid','+243812345679','unused','client','actif')");
 $database->exec("INSERT INTO categorie VALUES (90001,'TEST','test-checkout','actif')");
 $database->exec("INSERT INTO produit VALUES (90001,90001,'TEST checkout','test-checkout','TEST','actif',NOW())");

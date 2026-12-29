@@ -101,11 +101,28 @@ try {
     $db->exec("UPDATE commande SET reservation_expire_at=DATE_SUB(NOW(),INTERVAL 1 MINUTE) WHERE id_commande=$id");
     $assert($service->expireReservations()===1 && !$service->releaseReservation($id) && (int)$db->query('SELECT stock FROM variante_produit')->fetchColumn()===10,'Restitution exactement une fois');
     $db->exec('UPDATE variante_produit SET prix_reference=20');$db->exec('UPDATE zone_livraison SET frais_reference=5');
-    $db->exec("INSERT INTO promotion (nom,pourcentage,date_debut,date_fin,statut) VALUES ('TEST remise',10,DATE_SUB(NOW(),INTERVAL 1 DAY),DATE_ADD(NOW(),INTERVAL 1 DAY),'actif')");
+    $db->exec("INSERT INTO promotion (nom,pourcentage,date_debut,date_fin,statut,dates_utc_confirmees,date_creation_utc,date_mise_a_jour_utc) VALUES ('TEST remise',12.50,DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 DAY),DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1 DAY),'actif',1,UTC_TIMESTAMP(),UTC_TIMESTAMP())");
     $db->exec('INSERT INTO beneficier VALUES (1,1)');
+    $staleQuote=$draft+['acceptedQuote'=>App\Services\CheckoutQuote::fingerprint([[1,1,2000]],1,500,'2450')];
+    $ordersBeforePromotion=(int)$db->query('SELECT COUNT(*) FROM commande')->fetchColumn();
+    try { $build($db)->create(1,$staleQuote,bin2hex(random_bytes(32))); throw new RuntimeException('Ancien devis accepte apres activation promotion.'); }
+    catch (DomainException $error) { $assert($error->getCode()===409,'Changement de prix exige une nouvelle confirmation'); }
+    $assert((int)$db->query('SELECT COUNT(*) FROM commande')->fetchColumn()===$ordersBeforePromotion && (int)$db->query('SELECT stock FROM variante_produit')->fetchColumn()===10,'Devis stale sans commande ni reservation partielle');
     $discounted=$build($db)->create(1,$draft,bin2hex(random_bytes(32)));
     $line=$db->query('SELECT * FROM ligne_commande WHERE id_commande='.(int)$discounted['id'])->fetch();
-    $assert($line['prix_unitaire_applique']==='18.00' && $line['remise_unitaire_appliquee']==='2.00','Remise serveur figée');
+    $assert($line['prix_unitaire_applique']==='17.50' && $line['remise_unitaire_appliquee']==='2.50' && $line['pourcentage_promotion_snapshot']==='12.50','Prix, montant et taux décimaux serveur figés');
+    $testMoney=new App\Services\MoneyService(new App\Models\Setting($db));
+    $testCheckout=new App\Services\CheckoutService(new App\Services\CartService(new App\Services\ProductService(new App\Models\Product($db)),new App\Models\Cart($db),$testMoney),new App\Services\AuthService(new App\Models\User($db)),new App\Models\User($db),new App\Models\UserAddress($db),new App\Models\DeliveryZone($db),$testMoney);
+    $acceptedBeforeExpiry=$testCheckout->summary(1,1);
+    $assert(!isset($acceptedBeforeExpiry['error']) && $acceptedBeforeExpiry['cart']['subtotalMinor']===1750 && $acceptedBeforeExpiry['cart']['subtotalBeforePromotionMinor']===2000 && $acceptedBeforeExpiry['cart']['promotionSavingsMinor']===250,'Devis checkout affiche le prix remisé, le prix initial et l’économie avec la promotion active');
+    $expiryQuote=$testCheckout->fingerprint($acceptedBeforeExpiry);
+    $db->exec("UPDATE promotion SET date_fin=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 SECOND) WHERE nom='TEST remise'");
+    $ordersBeforeExpiryAttempt=(int)$db->query('SELECT COUNT(*) FROM commande')->fetchColumn();
+    try { $build($db)->create(1,$draft+['acceptedQuote'=>$expiryQuote],bin2hex(random_bytes(32))); throw new RuntimeException('Une promotion expirée a conservé l’ancien devis.'); }
+    catch (DomainException $error) { $assert($error->getCode()===409,'L’expiration entre devis et enregistrement impose une nouvelle confirmation'); }
+    $assert((int)$db->query('SELECT COUNT(*) FROM commande')->fetchColumn()===$ordersBeforeExpiryAttempt && (int)$db->query('SELECT stock FROM variante_produit')->fetchColumn()===9,'Expiration au checkout sans commande ni réservation partielle');
+    $db->exec("UPDATE promotion SET statut='inactif' WHERE nom='TEST remise'");
+    $assert($db->query('SELECT prix_unitaire_applique FROM ligne_commande WHERE id_commande='.(int)$discounted['id'])->fetchColumn()==='17.50','Désactivation ultérieure ne modifie pas le prix historique de la commande');
     $service->releaseReservation($discounted['id'],'annulee');$db->exec('DELETE FROM beneficier');
     $db->exec("UPDATE variante_produit SET prix_reference=20,stock=1"); $db->exec('UPDATE zone_livraison SET frais_reference=5');
     // Deux processus attendent simultanément le dernier article verrouillé par le parent.

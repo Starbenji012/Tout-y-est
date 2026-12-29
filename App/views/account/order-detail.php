@@ -9,7 +9,7 @@
             <ul class="customer-order-items"><?php foreach ($lines as $line): ?><li>
                 <div class="customer-order-line__media"><?php if (!empty($line['image'])): ?><img src="<?= $escape($line['image']) ?>" alt="<?= $escape($line['name']) ?>" width="96" height="96" loading="lazy"><?php else: ?><span><i data-lucide="image-off" aria-hidden="true"></i>Sans image</span><?php endif; ?></div>
                 <div><strong><?= $escape($line['name']) ?></strong><?php if ($line['variant']): ?><p><?= $escape($line['variant']) ?></p><?php endif; ?></div>
-                <dl><div><dt>Quantité</dt><dd><?= $line['quantity'] ?></dd></div><div><dt>Prix unitaire</dt><dd><?= $escape($line['unitPrice']) ?></dd></div><div><dt>Total de ligne</dt><dd><?= $escape($line['total']) ?></dd></div></dl>
+                <dl><div><dt>Quantité</dt><dd><?= $line['quantity'] ?></dd></div><div><dt>Prix initial</dt><dd><?php if (!empty($line['originalUnit'])): ?><del><?= $escape($line['originalUnit']) ?></del><?php else: ?>—<?php endif; ?></dd></div><div><dt>Prix appliqué / unité</dt><dd><?= $escape($line['appliedUnit']) ?></dd></div><?php if (!empty($line['discounted'])): ?><div><dt>Réduction<?= !empty($line['promotionPercentage']) ? ' (' . $escape(str_replace('.', ',', $line['promotionPercentage'])) . ' %)' : '' ?></dt><dd>−<?= $escape($line['savings'] ?? '') ?> au total<?= empty($line['promotionPercentage']) ? ' · pourcentage non enregistré' : '' ?></dd></div><?php endif; ?><div><dt>Total de ligne</dt><dd><?= $escape($line['total']) ?></dd></div></dl>
             </li><?php endforeach; ?></ul>
         </section>
         <section class="customer-order customer-order-detail__delivery" aria-labelledby="order-delivery-title" data-motion="section">
@@ -19,7 +19,7 @@
       </div>
         <aside class="customer-order" aria-labelledby="order-total-title" data-motion="section" data-motion-delay="80">
             <h2 id="order-total-title">Récapitulatif</h2>
-            <dl class="customer-order-totals"><div><dt>Sous-total</dt><dd><?= $escape($order['subtotal']) ?></dd></div><div><dt>Livraison</dt><dd><?= $escape($order['shipping']) ?></dd></div><div><dt>Total</dt><dd><strong><?= $escape($order['total']) ?></strong></dd></div></dl>
+            <?php $priceBreakdown = $order['pricing']; require dirname(__DIR__) . '/components/order-price-breakdown.php'; ?>
             <?php if ($order['cdf'] !== null): ?><p class="customer-order__muted"><?= $escape($order['cdf']) ?></p><p class="customer-order__muted">Taux de la commande : 1 USD = <?= $escape($order['rate']) ?> CDF</p><?php endif; ?>
             <?php if ($order['status'] === 'Expirée'): ?>
                 <section class="customer-order-expired" aria-labelledby="order-expired-title">

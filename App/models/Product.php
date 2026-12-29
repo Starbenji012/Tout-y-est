@@ -7,6 +7,7 @@ namespace App\Models;
 use PDO;
 
 require_once __DIR__ . '/CatalogVisibility.php';
+require_once dirname(__DIR__) . '/services/PromotionService.php';
 
 /** Effectue uniquement les lectures de produits dans la base de données. */
 final class Product
@@ -51,17 +52,6 @@ final class Product
                     AND ' . $this->eligibleVariantSql('price_variant') . ')
             ELSE v.prix_reference END)';
     }
-
-    private function promotionRateSql(): string
-    {
-        return "(SELECT MAX(active_promotion.pourcentage)
-            FROM beneficier active_benefit
-            INNER JOIN promotion active_promotion ON active_promotion.id_promotion=active_benefit.id_promotion
-            WHERE active_benefit.id_produit=p.id_produit
-              AND active_promotion.statut NOT IN ('inactif','inactive','brouillon','archive')
-              AND NOW() BETWEEN active_promotion.date_debut AND active_promotion.date_fin)";
-    }
-    private const ACTIVE_PROMOTION = "pr.statut NOT IN ('inactif', 'inactive', 'brouillon', 'archive') AND NOW() BETWEEN pr.date_debut AND pr.date_fin";
 
     /** Reçoit la connexion PDO centralisée. */
     public function __construct(private readonly PDO $database)
@@ -129,7 +119,8 @@ final class Product
             'SELECT COUNT(DISTINCT p.id_produit)
              FROM produit p
              INNER JOIN categorie c ON c.id_categorie = p.id_categorie
-             INNER JOIN variante_produit v ON v.id_variante = ' . $this->representativeVariantSql() . $where,
+             INNER JOIN variante_produit v ON v.id_variante = ' . $this->representativeVariantSql()
+             . $this->promotionJoinSql() . $where,
         );
 
         $this->bindParameters($statement, $parameters);
@@ -352,7 +343,6 @@ final class Product
     /** Construit la sélection SQL commune aux différentes lectures de produits. */
     private function selectSql(bool $includeSearchAttributes = false, bool $exactVariant = false): string
     {
-        $promotionCondition = self::ACTIVE_PROMOTION;
         $searchAttributes = $includeSearchAttributes
             ? "''"
             : "''";
@@ -402,13 +392,21 @@ final class Product
                      ORDER BY ip.image_principale DESC, ip.ordre_affichage, ip.id_image LIMIT 1) AS image,
                     {$searchAttributes} AS search_attributes,
                     {$stockSelection} AS stock,
-                    (SELECT MAX(pr.pourcentage)
-                     FROM beneficier b
-                     INNER JOIN promotion pr ON pr.id_promotion = b.id_promotion
-                     WHERE b.id_produit = p.id_produit AND {$promotionCondition}) AS reduction
+                    effective_promotion.id_promotion AS promotion_id,
+                    effective_promotion.nom AS promotion_name,
+                    effective_promotion.pourcentage AS reduction,
+                    effective_promotion.date_fin AS promotion_ends_at,
+                    UTC_TIMESTAMP() AS promotion_server_now
                 FROM produit p
                 INNER JOIN categorie c ON c.id_categorie = p.id_categorie
-                INNER JOIN variante_produit v ON v.id_variante = {$variantJoin} AND v.id_produit = p.id_produit";
+                INNER JOIN variante_produit v ON v.id_variante = {$variantJoin} AND v.id_produit = p.id_produit"
+                . $this->promotionJoinSql();
+    }
+
+    private function promotionJoinSql(): string
+    {
+        return ' LEFT JOIN (' . \App\Services\PromotionService::bestCampaignsSql(true)
+            . ') effective_promotion ON effective_promotion.id_produit=p.id_produit';
     }
 
     /** Transforme les filtres validés en clauses SQL et paramètres préparés. */
@@ -470,10 +468,8 @@ final class Product
     private function statusConditions(array $statuses): array
     {
         $conditions = [];
-        $promotionCondition = self::ACTIVE_PROMOTION;
-
         if (in_array('promotion', $statuses, true)) {
-            $conditions[] = "EXISTS (SELECT 1 FROM beneficier b INNER JOIN promotion pr ON pr.id_promotion = b.id_promotion WHERE b.id_produit = p.id_produit AND {$promotionCondition})";
+            $conditions[] = 'effective_promotion.id_promotion IS NOT NULL';
         }
 
         if (in_array('new', $statuses, true)) {
@@ -494,7 +490,7 @@ final class Product
     private function sortSql(string $sort): string
     {
         // Le prix affiché tient compte de la meilleure promotion active.
-        $effectivePrice = $this->catalogBasePriceSql() . ' * (1 - (COALESCE(reduction, 0) / 100))';
+        $effectivePrice = $this->catalogEffectivePriceSql();
 
         return match ($sort) {
             'price-asc' => $effectivePrice . ' ASC, p.nom ASC, p.id_produit DESC',
@@ -506,7 +502,8 @@ final class Product
 
     private function catalogEffectivePriceSql(): string
     {
-        return $this->catalogBasePriceSql() . ' * (1 - (COALESCE(' . $this->promotionRateSql() . ', 0) / 100))';
+        return 'ROUND(' . $this->catalogBasePriceSql()
+            . ' * (1 - (COALESCE(effective_promotion.pourcentage, 0) / 100)), 2)';
     }
 
     /** Lie chaque valeur avec le type PDO adapté avant l'exécution. */

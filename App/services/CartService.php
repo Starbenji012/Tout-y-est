@@ -139,6 +139,9 @@ final class CartService
         $products = $this->productService->findCartProductsByVariantIds(array_keys($requestedItems));
         $items = [];
         $subtotal = 0;
+        $subtotalBeforePromotion = 0;
+        $promotionSavings = 0;
+        $promotionRates = [];
         $knownCurrency = true;
         $count = 0;
 
@@ -158,9 +161,14 @@ final class CartService
             $available = $variantEligible && $currencyValid && $stock > 0 && $quantity <= $stock;
             $canAdjust = $variantEligible && $currencyValid && $stock > 0;
             $unitPrice = (int) $product['priceMinor'];
+            $originalUnitPrice = (int) ($product['originalPriceMinor'] ?? $unitPrice);
+            $unitSavings = max(0, $originalUnitPrice - $unitPrice);
             $knownCurrency = $knownCurrency && ($product['currencyReference'] ?? null) === MoneyService::REFERENCE;
             $availability = $this->availability($stock, $available, $variantEligible, $currencyValid);
             $subtotal += $available ? $unitPrice * $quantity : 0;
+            $subtotalBeforePromotion += $available ? $originalUnitPrice * $quantity : 0;
+            $promotionSavings += $available ? $unitSavings * $quantity : 0;
+            if ($available && $unitSavings > 0 && !empty($product['discount'])) $promotionRates[(string) $product['discount']] = true;
             $count += $quantity;
             $items[] = [
                 'product' => $product,
@@ -168,6 +176,9 @@ final class CartService
                 'available' => $available,
                 'canAdjust' => $canAdjust,
                 'availability' => $availability,
+                'unitOriginalPrice' => $knownCurrency ? $this->money->format($originalUnitPrice) : null,
+                'unitSavings' => $knownCurrency ? $this->money->format($unitSavings) : null,
+                'lineSavings' => $knownCurrency ? $this->money->format($unitSavings * $quantity) : null,
             ];
         }
 
@@ -175,6 +186,11 @@ final class CartService
             'items' => $items,
             'count' => $count,
             'subtotalMinor' => $knownCurrency ? $subtotal : null,
+            'subtotalBeforePromotionMinor' => $knownCurrency ? $subtotalBeforePromotion : null,
+            'promotionSavingsMinor' => $knownCurrency ? $promotionSavings : null,
+            'subtotalBeforePromotion' => $knownCurrency ? $this->money->format($subtotalBeforePromotion) : null,
+            'promotionSavings' => $knownCurrency ? $this->money->format($promotionSavings) : null,
+            'promotionRateLabel' => count($promotionRates) === 1 ? ' (' . str_replace('.', ',', (string) array_key_first($promotionRates)) . ' %)' : '',
             'currencyReference' => $knownCurrency ? MoneyService::REFERENCE : null,
             'subtotal' => $knownCurrency ? $this->money->format($subtotal) : 'À déterminer (devise DEV non définie)',
             'total' => $knownCurrency ? $this->money->format($subtotal) : 'À déterminer (devise DEV non définie)',
@@ -202,8 +218,13 @@ final class CartService
             'items' => [],
             'count' => 0,
             'subtotalMinor' => 0,
+            'subtotalBeforePromotionMinor' => 0,
+            'promotionSavingsMinor' => 0,
             'currencyReference' => MoneyService::REFERENCE,
             'subtotal' => $this->money->format(0),
+            'subtotalBeforePromotion' => $this->money->format(0),
+            'promotionSavings' => $this->money->format(0),
+            'promotionRateLabel' => '',
             'total' => $this->money->format(0),
             'canCheckout' => false,
             'storedItems' => [],

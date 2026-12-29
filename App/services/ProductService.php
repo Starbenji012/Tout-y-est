@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\{CatalogVisibility, Product};
+use DateTimeImmutable;
+use DateTimeZone;
 
 require_once __DIR__ . '/MoneyService.php';
 
@@ -13,6 +15,7 @@ final class ProductService
 {
     private ?bool $databaseAvailable = null;
     private readonly MoneyService $money;
+    private ?DateTimeImmutable $promotionClock = null;
 
     /** Reçoit les modèles sans créer de connexion ou de requête dans le service. */
     public function __construct(
@@ -80,6 +83,34 @@ final class ProductService
     public function getPromotionPreview(): array
     {
         return array_slice($this->getPromotions(), 0, 4);
+    }
+
+    /** Retourne l'échéance serveur la plus proche parmi les promotions affichées. */
+    public function nextPromotionCountdown(array $products): ?array
+    {
+        $next = null;
+        $nextTimestamp = null;
+        foreach ($products as $product) {
+            if (!is_array($product) || empty($product['discount'])) continue;
+            $endValue = $product['promotionEndsAtIso'] ?? null;
+            $serverNowValue = $product['promotionServerNowIso'] ?? null;
+            if (!is_string($endValue) || !is_string($serverNowValue) || $endValue === '' || $serverNowValue === '') continue;
+
+            try {
+                $end = new DateTimeImmutable($endValue, new DateTimeZone('UTC'));
+                $serverNow = new DateTimeImmutable($serverNowValue, new DateTimeZone('UTC'));
+            } catch (\Exception) {
+                continue;
+            }
+            $endTimestamp = $end->getTimestamp();
+            if ($end <= $serverNow || ($nextTimestamp !== null && $endTimestamp >= $nextTimestamp)) continue;
+            $next = [
+                'end' => $end->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\\TH:i:s\\Z'),
+                'serverNow' => $serverNow->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\\TH:i:s\\Z'),
+            ];
+            $nextTimestamp = $endTimestamp;
+        }
+        return $next;
     }
 
     /** Retourne un aperçu représentatif de l'ensemble du catalogue. */
@@ -642,13 +673,26 @@ final class ProductService
         $stock = (int) ($product['stock'] ?? 0);
         $badge = $this->databaseBadge($product, $discount, $stock);
         $image = self::localProductImage((string) ($product['image'] ?? '')) ?? '/assets/images/branding/logo-square.png';
+        $promotionNow = $this->promotionNow($product);
+        $promotionEnd = isset($product['promotion_ends_at']) ? (string) $product['promotion_ends_at'] : null;
+        $promotionEndIso = $this->promotionEndIso($promotionEnd);
+        $promotionEndsSoon = $promotionEndIso !== null
+            && ($endTimestamp = strtotime($promotionEndIso)) !== false
+            && $endTimestamp > $promotionNow->getTimestamp()
+            && ($endTimestamp - $promotionNow->getTimestamp()) < 86400;
 
         return [
             'id' => (int) $product['id_produit'],
             'variantId' => (int) $product['id_variante'],
             'hasOptions' => $hasOptions,
             'pricesDiffer' => $hasOptions && $currentMinor !== $maximumCurrentMinor,
+            'promotionId' => isset($product['promotion_id']) ? (int) $product['promotion_id'] : null,
+            'promotionName' => isset($product['promotion_name']) ? (string) $product['promotion_name'] : null,
             'promotionRate' => $percent,
+            'promotionEndsAtUtc' => $promotionEnd,
+            'promotionEndsAtIso' => $promotionEndIso,
+            'promotionEndsSoon' => $promotionEndsSoon,
+            'promotionServerNowIso' => $promotionNow->format('Y-m-d\\TH:i:s\\Z'),
             'productStatus' => (string) ($product['product_status'] ?? 'actif'),
             'categoryStatus' => (string) ($product['category_status'] ?? 'actif'),
             'variantStatus' => (string) ($product['variant_status'] ?? 'actif'),
@@ -664,6 +708,7 @@ final class ProductService
             'price' => ($catalogListing && $hasOptions && $currentMinor !== $maximumCurrentMinor ? 'À partir de ' : '')
                 . $this->money->format($currentMinor, $currency),
             'priceMinor' => $currentMinor,
+            'originalPriceMinor' => $baseMinor,
             'priceAmount' => $this->money->decimal($currentMinor),
             'currencyReference' => $currency,
             'priceValue' => (float) $this->money->decimal($currentMinor),
@@ -671,7 +716,7 @@ final class ProductService
                 ? (($catalogListing && $hasOptions && $currentMinor !== $maximumCurrentMinor) ? 'À partir de ' : '')
                     . $this->money->format($baseMinor, $currency)
                 : null,
-            'discount' => $discount > 0 ? (int) round($discount) : null,
+            'discount' => $discount > 0 ? PromotionService::displayPercentage($percent) : null,
             'stock' => $stock,
             'image' => $image,
             'alt' => (string) $product['nom'],
@@ -683,6 +728,26 @@ final class ProductService
                 'alt' => (string) $product['nom'],
             ]],
         ] + $badge;
+    }
+
+    private function promotionNow(array $product): DateTimeImmutable
+    {
+        if (isset($product['promotion_server_now']) && is_string($product['promotion_server_now'])) {
+            try { return new DateTimeImmutable($product['promotion_server_now'], new DateTimeZone('UTC')); }
+            catch (\Exception) {}
+        }
+        return $this->promotionClock ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
+    }
+
+    private function promotionEndIso(?string $end): ?string
+    {
+        if ($end === null || $end === '') return null;
+        try {
+            return (new DateTimeImmutable($end, new DateTimeZone('UTC')))
+                ->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\\TH:i:s\\Z');
+        } catch (\Exception) {
+            return null;
+        }
     }
 
     /** Transforme les caractéristiques brutes en groupes faciles à afficher. */

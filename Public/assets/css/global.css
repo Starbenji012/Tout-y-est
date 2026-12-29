@@ -577,6 +577,7 @@ textarea:focus {
 
 .product-card__title {
   margin-top: var(--space-1);
+  min-height: 2.8em;
   font-size: var(--font-size-base);
   line-height: 1.4;
 }
@@ -597,6 +598,8 @@ textarea:focus {
   gap: var(--spacing-xs);
   margin-top: var(--spacing-sm);
   flex-wrap: wrap;
+  min-height: 2.4rem;
+  align-content: center;
 }
 
 .product-card__price {
@@ -616,13 +619,41 @@ textarea:focus {
 .product-card__purchase-actions {
   display: grid;
   gap: var(--spacing-xs);
-  margin-top: var(--spacing-xs);
+  margin-top: auto;
+  padding-top: var(--spacing-sm);
 }
 
 .product-card__purchase-actions .product-card__buy-now {
   width: 100%;
   min-width: 0;
 }
+
+.promotion-expiry-note {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  margin-top: var(--spacing-xs);
+  border-radius: var(--radius-pill);
+  padding: .2rem .55rem;
+  background: var(--brand-gray-100);
+  color: var(--color-gold-dark);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.promotion-expiry-note[hidden], .promotion-countdown[hidden] { display: none; }
+.promotion-countdown { margin: var(--spacing-sm) 0 0; color: var(--color-gold-dark); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+.promotion-countdown [data-promotion-countdown-value] { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.promotion-price-original { color: var(--color-text-muted); }
+.promotion-price-applied { color: var(--color-gold-dark); font-weight: var(--font-weight-semibold); }
+.promotion-price-percent { display: inline-flex; align-items: center; border-radius: var(--radius-pill); padding: .2rem .55rem; background: var(--color-gold); color: var(--color-anthracite); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); white-space: nowrap; }
+.promotion-price-note { color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.promotion-order-totals { display: grid; gap: var(--spacing-xs); margin: var(--spacing-md) 0; }
+.promotion-order-totals > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--spacing-md); }
+.promotion-order-totals__grand { border-top: var(--border); padding-top: var(--spacing-sm); font-weight: var(--font-weight-bold); }
+.promotion-order-totals__note { color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.promotion-confirmation-lines { display: grid; gap: var(--spacing-sm); margin: var(--spacing-md) 0 0; padding: 0; list-style: none; }
+.promotion-confirmation-lines li { display: grid; gap: var(--spacing-xs); border-top: var(--border); padding-top: var(--spacing-sm); }
 
 .product-card__purchase-actions .product-card__buy-now-hint {
   margin: 0;

@@ -60,7 +60,7 @@ final class CheckoutService
         $subtotal = (int) $context['cart']['subtotalMinor'];
         $shipping = $this->money->minor((string) $zone['frais_reference']);
         $config = $this->money->configuration();
-        return ['subtotal' => $this->money->format($subtotal), 'shipping' => $this->money->format($shipping), 'total' => $this->money->format($subtotal + $shipping), 'totalCdf' => $this->money->format($this->money->usdToCdf($subtotal + $shipping), MoneyService::ALTERNATIVE), 'monetarySnapshot' => ['reference' => MoneyService::REFERENCE, 'alternative' => MoneyService::ALTERNATIVE, 'usd_cdf_rate' => $config['usd_cdf_rate']], 'zone' => $zone, 'cart' => $context['cart']];
+        return ['subtotal' => $this->money->format($subtotal), 'subtotalBeforePromotion' => $context['cart']['subtotalBeforePromotion'] ?? $this->money->format($subtotal), 'promotionSavings' => $context['cart']['promotionSavings'] ?? $this->money->format(0), 'promotionRateLabel' => $context['cart']['promotionRateLabel'] ?? '', 'shipping' => $this->money->format($shipping), 'total' => $this->money->format($subtotal + $shipping), 'totalCdf' => $this->money->format($this->money->usdToCdf($subtotal + $shipping), MoneyService::ALTERNATIVE), 'monetarySnapshot' => ['reference' => MoneyService::REFERENCE, 'alternative' => MoneyService::ALTERNATIVE, 'usd_cdf_rate' => $config['usd_cdf_rate']], 'zone' => $zone, 'cart' => $context['cart']];
     }
 
     public function validateDelivery(int $userId, array $input, ?array $selection = null, ?string $acceptedQuote = null): array

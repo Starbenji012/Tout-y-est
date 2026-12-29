@@ -15,6 +15,8 @@ $productSection = [
     ],
     'banner' => [
         'id' => 'promotion-banner-title',
+        'promotionEndIso' => $promotionBannerCountdown['end'] ?? null,
+        'promotionServerNowIso' => $promotionBannerCountdown['serverNow'] ?? null,
         'title' => 'Des offres choisies pour vous faire plaisir',
         'text' => 'Profitez de réductions sur une sélection de produits, pendant une durée limitée.',
         'action' => [

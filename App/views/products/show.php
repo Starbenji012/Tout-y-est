@@ -52,7 +52,10 @@ $productCharacteristics = $product['characteristics'] ?? [];
                 <div class="product-detail__price-container">
                     <strong data-variant-price><?= htmlspecialchars((string) $product['price'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></strong>
                     <?php if (!empty($product['oldPrice'])): ?><del data-variant-old-price><?= htmlspecialchars((string) $product['oldPrice'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></del><?php endif; ?>
+                    <?php if (!empty($product['discount'])): ?><span class="promotion-price-percent">−<?= htmlspecialchars(str_replace('.', ',', (string) $product['discount']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?> %</span><?php endif; ?>
                 </div>
+                <?php $promotionProduct = $product; require dirname(__DIR__) . '/components/promotion-expiry.php'; ?>
+                <?php if (!empty($product['discount']) && !empty($product['promotionEndsAtIso'])): ?><p class="promotion-countdown" data-promotion-countdown data-promotion-end="<?= htmlspecialchars((string) $product['promotionEndsAtIso'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-promotion-server-now="<?= htmlspecialchars((string) ($product['promotionServerNowIso'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" hidden>La promotion se termine dans <span data-promotion-countdown-value></span></p><?php endif; ?>
                 <?php if ($productIsVariable): ?>
                     <?php $variantPicker = $product['variantPicker'] ?? []; require dirname(__DIR__) . '/components/variant-picker.php'; ?>
                 <?php endif; ?>

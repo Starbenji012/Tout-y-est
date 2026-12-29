@@ -5,6 +5,9 @@ declare(strict_types=1);
 $root = dirname(__DIR__, 2);
 require_once $root . '/App/models/Product.php';
 require_once $root . '/App/services/ProductService.php';
+require_once $root . '/App/services/MoneyService.php';
+require_once $root . '/App/services/PromotionService.php';
+require_once $root . '/App/services/OrderPricePresentation.php';
 require_once $root . '/App/models/Cart.php';
 require_once $root . '/App/services/CartService.php';
 $config = require $root . '/Config/database.php';
@@ -71,8 +74,11 @@ try {
     $assert($service->findProduct(1)['image'] === $fallback, 'Chemin invalide jamais exposé.');
 
     // Rendu client de l'étape 2, sans consulter/modifier une commande réelle.
-    $order = ['statut'=>'en_attente_paiement','reservation_remaining_seconds'=>1740,'numero_commande'=>'TYE-TEST','sous_total'=>'40.00','frais_livraison'=>'5.00','totalFormatted'=>'$45.00','cdfFormatted'=>'110 250 FC','taux_usd_cdf'=>'2450.0000'];
+    $order = ['statut'=>'en_attente_paiement','reservation_remaining_seconds'=>1740,'numero_commande'=>'TYE-TEST','sous_total'=>'40.00','frais_livraison'=>'5.00','total'=>'45.00','totalFormatted'=>'$45.00','cdfFormatted'=>'110 250 FC','taux_usd_cdf'=>'2450.0000','devise_reference'=>'USD'];
     $lines = [['image'=>'/assets/images/products/watch.jpg','nom_produit_snapshot'=>'TEST produit','sku_snapshot'=>'TEST-VARIANT-001','description_variante_snapshot'=>'Couleur : Noir / Taille : M','quantite'=>2,'prix_unitaire_applique'=>'20.00','total_ligne'=>'40.00']];
+    $viewPrices = new App\Services\OrderPricePresentation(new App\Services\MoneyService());
+    foreach ($lines as &$viewLine) $viewLine += $viewPrices->line($viewLine, 'USD'); unset($viewLine);
+    $pricing = $viewPrices->totals($order, $lines, 'USD');
     $delivery = ['prenom_destinataire_snapshot'=>'TEST','nom_destinataire_snapshot'=>'TEST','telephone_snapshot'=>'+243000000000','adresse_snapshot'=>'TEST','commune_snapshot'=>'TEST','nom_zone_snapshot'=>'TEST','repere_snapshot'=>null,'instructions_snapshot'=>null];
     $cashAvailable = true; $csrfToken = 'test-csrf'; $contactWhatsapp = '243812345678';
     ob_start(); require $root . '/App/views/checkout/payment.php'; $html = (string) ob_get_clean();

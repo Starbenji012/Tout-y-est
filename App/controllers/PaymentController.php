@@ -41,6 +41,10 @@ final class PaymentController extends Controller
             if ($data['order']['statut'] !== 'confirmee') {
                 Response::redirect('/compte/commande?commande=' . (int)$data['order']['id_commande']);
             }
+            $orderPrices = new \App\Services\OrderPricePresentation($this->money);
+            foreach ($data['lines'] as &$line) $line += $orderPrices->line($line, (string) ($data['order']['devise_reference'] ?? ''));
+            unset($line);
+            $data['pricing'] = $orderPrices->totals($data['order'], $data['lines'], (string) ($data['order']['devise_reference'] ?? ''));
             $data['totalFormatted'] = $this->money->format($this->money->minor($data['order']['total']));
             $data['cdfFormatted'] = $this->money->format($this->money->usdToCdfAtRate($this->money->minor($data['order']['total']), $data['order']['taux_usd_cdf']), 'CDF');
             header('Cache-Control: no-store');

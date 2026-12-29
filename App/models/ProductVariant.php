@@ -5,6 +5,7 @@ namespace App\Models;
 use PDO;
 
 require_once __DIR__ . '/CatalogVisibility.php';
+require_once dirname(__DIR__) . '/services/PromotionService.php';
 
 /** Lectures verrouillées et mouvements de stock sur la connexion de commande. */
 final class ProductVariant
@@ -58,8 +59,7 @@ final class ProductVariant
 
     public function promotion(int $productId): string
     {
-        $query = $this->database->prepare("SELECT pr.pourcentage FROM promotion pr JOIN beneficier b ON b.id_promotion = pr.id_promotion WHERE b.id_produit = ? AND pr.statut NOT IN ('inactif','inactive','brouillon','archive') AND NOW() BETWEEN pr.date_debut AND pr.date_fin ORDER BY pr.pourcentage DESC LIMIT 1 LOCK IN SHARE MODE");
-        $query->execute([$productId]);
-        return (string) ($query->fetchColumn() ?: '0');
+        return (new \App\Services\PromotionService($this->database))
+            ->resolveForProducts([$productId])[$productId]['percentage'] ?? '0';
     }
 }

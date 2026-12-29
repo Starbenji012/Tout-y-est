@@ -7,6 +7,8 @@ use DomainException;
 use PDO;
 use Throwable;
 use App\Models\CatalogVisibility;
+use DateTimeImmutable;
+use DateTimeZone;
 
 /** Une seule transaction possède la création et tous ses mouvements de stock. */
 final class OrderService
@@ -96,7 +98,7 @@ final class OrderService
     /** Aucune variante manquante ni quantité insuffisante n'est ignorée. */
     private function priceLines(array $rawLines): array
     {
-        $lines = [];
+        $lockedLines = [];
         foreach ($rawLines as $raw) {
             $variant = $this->variants->lock((int) $raw['id_variante']);
             if ($variant !== null && empty($variant['options_valid'])) throw new DomainException('La combinaison de cet article n’est plus valide. Corrigez votre panier.');
@@ -104,11 +106,26 @@ final class OrderService
             if ($variant === null || !CatalogVisibility::isActive((string) $variant['statut']) || !CatalogVisibility::isActive((string) $variant['produit_statut']) || !CatalogVisibility::isActive((string) $variant['categorie_statut'])) throw new DomainException('Un article n’est plus disponible. Corrigez votre panier.');
             if ($quantity < 1 || $quantity > 99 || $quantity > (int) $variant['stock']) throw new DomainException('Stock insuffisant ou quantité invalide. Corrigez votre panier.');
             if ($variant['devise_reference'] !== 'USD') throw new DomainException('Un article possède une devise non définie.');
+            $lockedLines[] = ['variant' => $variant, 'quantity' => $quantity];
+        }
+
+        $promotionInstant = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $promotions = (new PromotionService($this->database))->resolveForProducts(
+            array_map(static fn (array $line): int => (int) $line['variant']['id_produit'], $lockedLines),
+            $promotionInstant,
+        );
+        $lines = [];
+        foreach ($lockedLines as $lockedLine) {
+            $variant = $lockedLine['variant'];
+            $quantity = $lockedLine['quantity'];
             $base = $this->money->minor($variant['prix_reference']);
-            $price = $this->money->discounted($base, $this->variants->promotion((int) $variant['id_produit']));
+            $promotionCampaign = $promotions[(int) $variant['id_produit']] ?? null;
+            $promotion = $promotionCampaign['percentage'] ?? '0';
+            $price = $this->money->discounted($base, $promotion);
             $lines[] = ['product_id' => (int) $variant['id_produit'], 'variant_id' => (int) $variant['id_variante'],
                 'name' => $variant['nom'], 'sku' => $variant['sku'], 'description' => $variant['description_variante'],
                 'quantity' => $quantity, 'price' => $this->money->decimal($price), 'discount' => $this->money->decimal($base - $price),
+                'promotion_percentage' => $promotionCampaign !== null ? (string) $promotionCampaign['percentage'] : null,
                 'total' => $this->money->decimal($price * $quantity), 'totalMinor' => $price * $quantity];
         }
         return $lines;

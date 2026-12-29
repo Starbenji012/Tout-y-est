@@ -31,7 +31,8 @@ $cartItems = $cartConfig['items'] ?? [];
         <aside class="cart-summary" aria-labelledby="cart-summary-title">
             <h2 id="cart-summary-title">Récapitulatif</h2>
             <dl>
-                <div><dt>Sous-total</dt><dd><?= htmlspecialchars((string) $cartConfig['subtotal'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></dd></div>
+                <?php if (($cartConfig['subtotalBeforePromotion'] ?? null) !== null && (int) ($cartConfig['promotionSavingsMinor'] ?? 0) > 0): ?><div><dt>Sous-total avant réduction</dt><dd><del><?= htmlspecialchars((string) $cartConfig['subtotalBeforePromotion'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></del></dd></div><div><dt>Réduction<?= htmlspecialchars((string) ($cartConfig['promotionRateLabel'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></dt><dd>−<?= htmlspecialchars((string) $cartConfig['promotionSavings'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></dd></div><?php endif; ?>
+                <div><dt><?= (int) ($cartConfig['promotionSavingsMinor'] ?? 0) > 0 ? 'Sous-total après réduction' : 'Sous-total' ?></dt><dd><?= htmlspecialchars((string) $cartConfig['subtotal'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></dd></div>
                 <div><dt>Livraison</dt><dd>Calculée à l’étape suivante</dd></div>
                 <div class="cart-summary__total"><dt>Total estimé</dt><dd><?= htmlspecialchars((string) $cartConfig['total'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></dd></div>
             </dl>

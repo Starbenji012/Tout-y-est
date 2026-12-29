@@ -57,7 +57,7 @@ final class PaymentService
         $order = (new Order($this->database))->find($orderId);
         $payments = (new Payment($this->database))->forOrder($orderId);
         if ($userId < 1 || !$order || (int) $order['id_utilisateur'] !== $userId || !in_array($order['statut'], ['confirmee','en_preparation','en_livraison','livree'],true) || count($payments) !== 1 || $payments[0]['mode'] !== PaymentMethod::CASH || !in_array($payments[0]['statut'], ['a_encaisser','collecte_livreur','paye'],true)) throw new DomainException('Confirmation introuvable pour ce compte.');
-        return ['order' => $order, 'delivery' => (new Delivery($this->database))->forOrder($orderId),'payment'=>$payments[0]];
+        return ['order' => $order, 'lines' => (new OrderItem($this->database))->forOrder($orderId), 'delivery' => (new Delivery($this->database))->forOrder($orderId),'payment'=>$payments[0]];
     }
 
     /** Entrée existante : conserve la gestion transactionnelle pour les appels internes. */

@@ -64,10 +64,11 @@ $productCardBuyNowEnabled = $productCardAuthenticated && $productCardAvailable;
                 <del class="product-card__old-price"><?= htmlspecialchars((string) $product['oldPrice'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></del>
             <?php endif; ?>
             <?php if (!empty($product['discount'])): ?>
-                <?php $badge = ['label' => '-' . (int) $product['discount'] . ' %', 'variant' => 'promotion', 'class' => 'product-card__discount']; ?>
+                <?php $badge = ['label' => '-' . str_replace('.', ',', (string) $product['discount']) . ' %', 'variant' => 'promotion', 'class' => 'product-card__discount']; ?>
                 <?php require __DIR__ . '/badge.php'; ?>
             <?php endif; ?>
         </div>
+        <?php $promotionProduct = $product; require __DIR__ . '/promotion-expiry.php'; ?>
 
         <?php
         $button = [

@@ -104,12 +104,12 @@ try {
     $assert($responses[0]['ok'] && $responses[1]['ok'] && $responses[0]['paymentId']===$responses[1]['paymentId'], 'Concurrence confirmation');
     $_POST=['commande'=>$concurrent,'_token'=>App\Middleware\CsrfMiddleware::token(),'user_id'=>2,'total'=>'0'];
     ob_start();$controller->confirmCash();$payload=json_decode(ob_get_clean(),true);$assert($payload['success']===true && $payload['reused']===true, 'API utilise session, ignore montants navigateur');
-    $view=$service->confirmedForUser(1,$concurrent);extract($view);$totalFormatted='$45.00';$cdfFormatted='110 250 FC';
+    $view=$service->confirmedForUser(1,$concurrent);$viewPrices=new App\Services\OrderPricePresentation(new App\Services\MoneyService());foreach($view['lines'] as &$viewLine)$viewLine+=$viewPrices->line($viewLine,'USD');unset($viewLine);$view['pricing']=$viewPrices->totals($view['order'],$view['lines'],'USD');extract($view);$totalFormatted='$45.00';$cdfFormatted='110 250 FC';
     ob_start();require $root.'/App/views/checkout/confirmation.php';$html=ob_get_clean();
     $assert(str_contains($html,'Votre commande est confirmée') && str_contains($html,'110 250 FC') && !str_contains($html,'a_encaisser'), 'Page confirmation non technique');
     $assert(str_contains($html,'N° de commande') && str_contains($html,'<strong>'.$order['numero_commande'].'</strong>') && str_contains($html,'Conservez ce numéro') && !str_contains($html,'Commande #'), 'Numéro complet et explication sans modifier sa valeur');
     $order=$orders->find($pending);$order['reservation_remaining_seconds']=120;$order['totalFormatted']='$45.00';$order['cdfFormatted']='110 250 FC';
-    $lines=(new App\Models\OrderItem($db))->forOrder($pending);$delivery=(new App\Models\Delivery($db))->forOrder($pending);$cashAvailable=true;$csrfToken=App\Middleware\CsrfMiddleware::token();
+    $lines=(new App\Models\OrderItem($db))->forOrder($pending);$viewPrices=new App\Services\OrderPricePresentation(new App\Services\MoneyService());foreach($lines as &$viewLine)$viewLine+=$viewPrices->line($viewLine,'USD');unset($viewLine);$pricing=$viewPrices->totals($order,$lines,'USD');$delivery=(new App\Models\Delivery($db))->forOrder($pending);$cashAvailable=true;$csrfToken=App\Middleware\CsrfMiddleware::token();
     ob_start();require $root.'/App/views/checkout/payment.php';$html=ob_get_clean();
     $assert(substr_count($html,'type="radio"')===1 && str_contains($html,'value="cash" required checked') && !str_contains($html,'aria-disabled="true"') && str_contains($html,'data-cash-submit'), 'Espèces seules présélectionnées et confirmables');
     $cashAvailable=false;ob_start();require $root.'/App/views/checkout/payment.php';$html=ob_get_clean();$assert(!str_contains($html,'type="radio"'), 'Mode inactif non sélectionnable');

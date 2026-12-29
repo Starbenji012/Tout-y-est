@@ -169,10 +169,18 @@ CREATE TABLE promotion (
     date_debut DATETIME NOT NULL,
     date_fin DATETIME NOT NULL,
     statut VARCHAR(20) NOT NULL,
+    -- NULL dates de creation = historique inconnu ; le marqueur protege le fuseau des campagnes migrees.
+    date_creation_utc DATETIME NULL,
+    date_mise_a_jour_utc DATETIME NULL,
+    dates_utc_confirmees TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
     CONSTRAINT pk_promotion PRIMARY KEY (id_promotion),
-    CONSTRAINT chk_promotion_pourcentage CHECK (pourcentage > 0 AND pourcentage <= 100),
-    CONSTRAINT chk_promotion_dates CHECK (date_fin > date_debut)
-) ENGINE=InnoDB;
+    CONSTRAINT chk_promotion_pourcentage CHECK (pourcentage > 0 AND pourcentage < 100),
+    CONSTRAINT chk_promotion_dates CHECK (date_fin > date_debut),
+    CONSTRAINT chk_promotion_dates_utc_confirmees CHECK (dates_utc_confirmees IN (0, 1)),
+    CONSTRAINT chk_promotion_utc_metadata CHECK (dates_utc_confirmees = 0 OR (date_creation_utc IS NOT NULL AND date_mise_a_jour_utc IS NOT NULL)),
+    INDEX idx_promotion_statut_dates (statut, dates_utc_confirmees, date_debut, date_fin),
+    INDEX idx_promotion_fin (date_fin, id_promotion)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE beneficier (
     id_produit BIGINT UNSIGNED NOT NULL,
@@ -188,6 +196,17 @@ CREATE TABLE beneficier (
         ON UPDATE RESTRICT,
     INDEX idx_beneficier_promotion (id_promotion)
 ) ENGINE=InnoDB;
+
+CREATE TABLE promotion_categorie (
+    id_promotion BIGINT UNSIGNED NOT NULL,
+    id_categorie BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (id_promotion, id_categorie),
+    INDEX idx_promotion_categorie_categorie (id_categorie, id_promotion),
+    CONSTRAINT fk_promotion_categorie_promotion FOREIGN KEY (id_promotion)
+        REFERENCES promotion (id_promotion) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_promotion_categorie_categorie FOREIGN KEY (id_categorie)
+        REFERENCES categorie (id_categorie) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE favori (
     id_favori BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -289,12 +308,16 @@ CREATE TABLE ligne_commande (
     quantite INT UNSIGNED NOT NULL,
     prix_unitaire_applique DECIMAL(12, 2) NOT NULL,
     remise_unitaire_appliquee DECIMAL(12, 2) NULL,
+    pourcentage_promotion_snapshot DECIMAL(5, 2) NULL,
     total_ligne DECIMAL(12, 2) NOT NULL,
     CONSTRAINT pk_ligne_commande PRIMARY KEY (id_ligne_commande),
     CONSTRAINT chk_ligne_commande_quantite CHECK (quantite > 0),
     CONSTRAINT chk_ligne_commande_prix CHECK (prix_unitaire_applique >= 0),
     CONSTRAINT chk_ligne_commande_remise CHECK (
         remise_unitaire_appliquee IS NULL OR remise_unitaire_appliquee >= 0
+    ),
+    CONSTRAINT chk_ligne_commande_promotion_snapshot CHECK (
+        pourcentage_promotion_snapshot IS NULL OR (pourcentage_promotion_snapshot > 0 AND pourcentage_promotion_snapshot < 100)
     ),
     CONSTRAINT chk_ligne_commande_total CHECK (total_ligne = ROUND(quantite * prix_unitaire_applique, 2)),
     CONSTRAINT fk_ligne_commande_commande FOREIGN KEY (id_commande)

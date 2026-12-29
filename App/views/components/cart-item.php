@@ -12,7 +12,7 @@ $cartItemAvailability = $cartItemConfig['availability'] ?? [];
 $cartItemOptions = $cartItemProduct['variantOptions'] ?? [];
 ?>
 
-<article class="cart-item<?= $cartItemAvailable ? '' : ' is-unavailable' ?>" data-cart-item data-product-id="<?= (int) ($cartItemProduct['id'] ?? 0) ?>" data-product-variant-id="<?= $cartItemId ?>" data-motion="card">
+<article class="cart-item<?= $cartItemAvailable ? '' : ' is-unavailable' ?>" data-cart-item data-product-id="<?= (int) ($cartItemProduct['id'] ?? 0) ?>" data-product-variant-id="<?= $cartItemId ?>"<?= !empty($cartItemProduct['promotionEndsAtIso']) ? ' data-promotion-end="' . htmlspecialchars((string) $cartItemProduct['promotionEndsAtIso'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" data-promotion-server-now="' . htmlspecialchars((string) ($cartItemProduct['promotionServerNowIso'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"' : '' ?> data-motion="card">
     <a class="cart-item__media" href="<?= htmlspecialchars((string) ($cartItemProduct['url'] ?? '/boutique'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
         <img src="<?= htmlspecialchars((string) ($cartItemProduct['image'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" alt="<?= htmlspecialchars((string) ($cartItemProduct['alt'] ?? $cartItemName), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" width="160" height="160" loading="lazy">
     </a>
@@ -25,6 +25,9 @@ $cartItemOptions = $cartItemProduct['variantOptions'] ?? [];
                 <del><?= htmlspecialchars((string) $cartItemProduct['oldPrice'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></del>
             <?php endif; ?>
         </div>
+        <?php if (!empty($cartItemProduct['discount']) && !empty($cartItemConfig['lineSavings'])): ?>
+            <p class="promotion-price-note">Réduction (<?= htmlspecialchars(str_replace('.', ',', (string) $cartItemProduct['discount']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?> %) : −<?= htmlspecialchars((string) $cartItemConfig['lineSavings'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?> au total</p>
+        <?php endif; ?>
         <div class="cart-item__variant">
             <?php if (!empty($cartItemProduct['sku'])): ?><small>SKU : <?= htmlspecialchars((string) $cartItemProduct['sku'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></small><?php endif; ?>
             <?php foreach ($cartItemOptions as $cartOption): ?>

@@ -44,7 +44,9 @@ final class AdminOrderReadService
         if (!$row) throw new DomainException('Commande introuvable.',404);
         $order=$this->present($row); $items=$this->items->forOrder((int)$row['id_commande']);
         $images=$this->products?->productImages(array_column($items,'id_produit'))??[];
-        foreach($items as &$item){$item['image']=$images[(int)$item['id_produit']][0]??null;$item['unit']=$this->amount($item['prix_unitaire_applique'],$row['devise_reference']);$item['lineTotal']=$this->amount($item['total_ligne'],$row['devise_reference']);} unset($item);
+        $prices = new OrderPricePresentation($this->money);
+        foreach($items as &$item){$item['image']=$images[(int)$item['id_produit']][0]??null;$item['unit']=$this->amount($item['prix_unitaire_applique'],$row['devise_reference']);$item['lineTotal']=$this->amount($item['total_ligne'],$row['devise_reference']);$item += $prices->line($item, (string) ($row['devise_reference'] ?? ''));} unset($item);
+        $order['pricing'] = $prices->totals($row, $items, (string) ($row['devise_reference'] ?? ''));
         $events=$this->journal->forOrder((int)$row['id_commande']);
         foreach($events as &$event){$extra=json_decode($event['donnees_complementaires'],true);$event['label']=match($event['action']){'depart'=>'Départ de la tournée','incident'=>is_array($extra)&&($extra['type']??null)==='ecart_cash'?'Écart de caisse signalé — remise non validée':'Problème de livraison','return'=>'Retour du livreur','cash-collected'=>'Cash collecté par le livreur','cash-remitted'=>'Cash remis au gérant','assign'=>'Affectation du livreur','prepare'=>'Commande prête','ship'=>'Mise en livraison','deliver'=>'Livraison confirmée','collect-cash'=>'Encaissement confirmé','cancel'=>'Commande annulée',default=>'Événement de commande'};$event['details']=is_array($extra)?array_intersect_key($extra,array_flip(['motif','devise','montant','taux_usd_cdf','livreur','ancien_livreur','origine','cloture','articles_remis_en_vente','articles_non_revendables'])):[];} unset($event);
         $actions=$this->actions?->availableActions($row,$order['payments'],$order['delivery'])??[];

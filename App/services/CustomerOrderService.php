@@ -52,16 +52,18 @@ final class CustomerOrderService
         }
         $lines = [];
         $items = $this->items->forOrder($orderId);
+        $prices = new OrderPricePresentation($this->money);
         // Illustration actuelle uniquement : l'ancien nom et les montants ne viennent jamais du catalogue.
         $images = $this->products?->productImages(array_column($items, 'id_produit')) ?? [];
         foreach ($items as $item) {
             $lines[] = ['name' => $item['nom_produit_snapshot'], 'variant' => $item['description_variante_snapshot'], 'quantity' => (int) $item['quantite'],
-                'unitPrice' => $this->amount($item['prix_unitaire_applique'], $row['devise_reference']), 'total' => $this->amount($item['total_ligne'], $row['devise_reference']), 'image' => $images[(int) $item['id_produit']][0] ?? null];
+                'unitPrice' => $this->amount($item['prix_unitaire_applique'], $row['devise_reference']), 'total' => $this->amount($item['total_ligne'], $row['devise_reference']), 'image' => $images[(int) $item['id_produit']][0] ?? null] + $prices->line($item, (string) ($row['devise_reference'] ?? ''));
         }
         $snapshot = $this->deliveries->forOrder($orderId);
         $delivery = $snapshot ? array_intersect_key($snapshot, array_flip(['nom_destinataire_snapshot','prenom_destinataire_snapshot','telephone_snapshot','commune_snapshot','adresse_snapshot','repere_snapshot','instructions_snapshot','nom_zone_snapshot'])) : null;
         $cancellablePayment=$row['paiement_statut']==='a_encaisser'&&$row['paiement_mode']===\App\Models\PaymentMethod::CASH&&$row['stock_restitue_at']===null;
         $orderView=$this->present($row);
+        $orderView['pricing'] = $prices->totals($row, $items, (string) ($row['devise_reference'] ?? ''));
         $expectedDelivery=$row['statut']==='confirmee'?'en_attente':($row['statut']==='en_preparation'?'en_preparation':null);
         $orderView['canCancel']=in_array($row['statut'],['confirmee','en_preparation'],true)&&$cancellablePayment&&($snapshot['statut']??null)===$expectedDelivery
             &&($snapshot['date_expedition']??null)===null&&($snapshot['date_livraison']??null)===null;

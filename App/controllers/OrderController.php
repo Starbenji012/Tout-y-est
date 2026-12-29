@@ -54,6 +54,10 @@ final class OrderController extends Controller
             $data['csrfToken'] = CsrfMiddleware::token();
             $whatsapp = preg_replace('/\D+/', '', $this->contactWhatsapp) ?? '';
             $data['contactWhatsapp'] = preg_match('/^[1-9][0-9]{6,14}$/D', $whatsapp) ? $whatsapp : '';
+            $orderPrices = new \App\Services\OrderPricePresentation(new \App\Services\MoneyService());
+            foreach ($data['lines'] as &$line) $line += $orderPrices->line($line, (string) ($data['order']['devise_reference'] ?? ''));
+            unset($line);
+            $data['pricing'] = $orderPrices->totals($data['order'], $data['lines'], (string) ($data['order']['devise_reference'] ?? ''));
             // Images actuelles uniquement ; noms, prix et taux restent les snapshots historiques.
             $images = $this->products?->productImages(array_column($data['lines'], 'id_produit')) ?? [];
             foreach ($data['lines'] as &$line) $line['image'] = $images[(int) $line['id_produit']][0] ?? null;

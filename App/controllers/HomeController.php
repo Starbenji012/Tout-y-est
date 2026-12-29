@@ -18,6 +18,7 @@ final class HomeController extends Controller
     /** Prépare puis affiche le Hero et les différentes sélections de produits. */
     public function index(): void
     {
+        $promotionalProducts = $this->productService->getPromotionPreview();
         $this->render('home/index', [
             'title' => 'Accueil | Tout y est',
             'metaDescription' => 'Découvrez Tout y est, votre boutique en ligne.',
@@ -27,7 +28,8 @@ final class HomeController extends Controller
             'pageScripts' => ['/assets/js/hero.js', '/assets/js/product-section.js'],
             'newProducts' => $this->productService->getNewArrivals(),
             'recommendedProducts' => $this->productService->getRecommendations(),
-            'promotionalProducts' => $this->productService->getPromotionPreview(),
+            'promotionalProducts' => $promotionalProducts,
+            'promotionBannerCountdown' => $this->productService->nextPromotionCountdown($promotionalProducts),
             'catalogPreviewProducts' => $this->productService->getCatalogPreview(),
         ]);
     }

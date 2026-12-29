@@ -45,6 +45,7 @@ $adminOrderReadController = new \App\Controllers\Admin\OrderReadController($admi
 /** @var \App\Services\AdminCourierService|null $adminCourierService */
 $adminCourierController = new \App\Controllers\Admin\CourierController($adminCourierService,$request);
 $adminCategoryController = new \App\Controllers\Admin\CategoryController($adminCategoryService,$request);
+$adminPromotionController = new \App\Controllers\Admin\PromotionController($adminPromotionService ?? null,$request);
 /** @var \App\Services\AdminProductReadService|null $adminProductReadService */
 /** @var \App\Services\AdminProductWriteService|null $adminProductWriteService */
 /** @var \App\Services\AdminProductImageService|null $adminProductImageService */
@@ -75,6 +76,11 @@ return [
     '/admin/categories/enregistrer' => [$adminCategoryController,'save'],
     '/admin/categories/desactiver' => [$adminCategoryController,'deactivate'],
     '/admin/categories/statut' => [$adminCategoryController,'status'],
+    '/admin/promotions' => [$adminPromotionController,'index'],
+    '/admin/promotions/enregistrer' => [$adminPromotionController,'save'],
+    '/admin/promotions/produits' => [$adminPromotionController,'productSearch'],
+    '/admin/promotions/desactiver' => [$adminPromotionController,'deactivate'],
+    '/admin/promotions/reactiver' => [$adminPromotionController,'reactivate'],
     '/admin/reclamations' => [$adminClaimController,'index'],
     '/admin/reclamation' => [$adminClaimController,'detail'],
     '/admin/reclamations/traiter' => [$adminClaimController,'update'],

@@ -66,6 +66,22 @@
   color: var(--color-anthracite);
 }
 
+.product-section--promotions .product-card__purchase-actions .product-card__buy-now {
+  border-color: var(--color-gold);
+  background-color: var(--brand-gray-800);
+  color: var(--brand-gray-50);
+}
+
+.product-section--promotions .product-card__purchase-actions .product-card__buy-now:hover:where(:not(:disabled)),
+.product-section--promotions .product-card__purchase-actions .product-card__buy-now:focus-visible {
+  background-color: var(--color-gold);
+  color: var(--color-anthracite);
+}
+
+.product-section--promotions .product-card__information { min-height: 0; }
+.product-section--promotions .product-card__price-container { min-height: 2.4rem; align-content: center; }
+.product-section--promotions .product-card__purchase-actions { margin-top: auto; padding-top: var(--spacing-sm); }
+
 .product-section__container {
   position: relative;
   z-index: 1;
