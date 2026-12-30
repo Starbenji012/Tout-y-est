@@ -2,7 +2,12 @@
 
 .site-footer {
   border-top: var(--border-width) var(--border-style) var(--brand-gray-700);
-  background: linear-gradient(120deg, #101010, var(--brand-gray-900) 62%, #141414);
+  background:
+    radial-gradient(ellipse 12rem 5rem at 0% 100%, transparent 72%, color-mix(in srgb, var(--color-gold) 20%, transparent) 72.6%, transparent 73.2%),
+    radial-gradient(ellipse 15rem 6.5rem at 0% 100%, transparent 77%, color-mix(in srgb, var(--color-gold) 11%, transparent) 77.6%, transparent 78.2%),
+    radial-gradient(ellipse 12rem 5rem at 100% 100%, transparent 72%, color-mix(in srgb, var(--color-gold) 20%, transparent) 72.6%, transparent 73.2%),
+    radial-gradient(ellipse 15rem 6.5rem at 100% 100%, transparent 77%, color-mix(in srgb, var(--color-gold) 11%, transparent) 77.6%, transparent 78.2%),
+    linear-gradient(120deg, #101010, var(--brand-gray-900) 62%, #141414);
   color: var(--color-text-on-dark);
 }
 
@@ -197,6 +202,13 @@
 }
 
 @media (max-width: 40rem) {
+  .site-footer {
+    background:
+      radial-gradient(ellipse 7rem 3rem at 0% 100%, transparent 77%, color-mix(in srgb, var(--color-gold) 13%, transparent) 77.8%, transparent 78.5%),
+      radial-gradient(ellipse 7rem 3rem at 100% 100%, transparent 77%, color-mix(in srgb, var(--color-gold) 13%, transparent) 77.8%, transparent 78.5%),
+      linear-gradient(120deg, #101010, var(--brand-gray-900) 62%, #141414);
+  }
+
   .footer-container {
     padding-block: var(--spacing-lg);
   }

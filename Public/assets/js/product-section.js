@@ -241,6 +241,54 @@
     }
   };
 
+  // Les options sont chargées au premier clic afin de ne pas multiplier les requêtes du catalogue.
+  const toggleInlineVariantPicker = async (trigger, root) => {
+    if (trigger.getAttribute('aria-busy') === 'true') return;
+    const panel = root.querySelector('[data-variant-picker-panel]');
+    const slot = panel?.querySelector('[data-variant-picker-slot]');
+    if (!panel || !slot) {
+      if (trigger.href) window.location.assign(trigger.href);
+      return;
+    }
+    if (!panel.hidden) {
+      panel.hidden = true;
+      root.classList.remove('is-variant-picker-open');
+      trigger.setAttribute('aria-expanded', 'false');
+      trigger.focus();
+      return;
+    }
+
+    panel.hidden = false;
+    root.classList.add('is-variant-picker-open');
+    trigger.setAttribute('aria-expanded', 'true');
+    if (slot.dataset.loaded !== 'true') {
+      trigger.setAttribute('aria-busy', 'true');
+      slot.textContent = 'Chargement des options…';
+      try {
+        const response = await fetch(
+          `/api/produit/options?id=${encodeURIComponent(root.dataset.productId)}`,
+          { headers: { Accept: 'application/json' } },
+        );
+        if (!response.ok) throw new Error('Options indisponibles');
+        const result = await response.json();
+        if (typeof result.html !== 'string' || result.html === '') throw new Error('Options indisponibles');
+        slot.innerHTML = result.html;
+        slot.dataset.loaded = 'true';
+        window.VariantPicker?.initialize(root);
+        window.lucide?.createIcons();
+      } catch {
+        panel.hidden = true;
+        root.classList.remove('is-variant-picker-open');
+        trigger.setAttribute('aria-expanded', 'false');
+        if (trigger.href) window.location.assign(trigger.href);
+        else notify('Impossible de charger les options. Réessayez.', 'error');
+      } finally {
+        trigger.removeAttribute('aria-busy');
+      }
+    }
+    if (!panel.hidden) slot.querySelector('[data-variant-option]')?.focus();
+  };
+
   document.addEventListener("change", (event) => {
     if (event.target.matches("[data-quantity-input]")) {
       event.target.value = String(
@@ -251,6 +299,18 @@
 
   // Une seule écoute gère les actions des cartes ajoutées maintenant ou plus tard.
   document.addEventListener("click", (event) => {
+    const pickerClose = event.target.closest('[data-variant-picker-close]');
+    if (pickerClose) {
+      const root = pickerClose.closest('[data-product-card]');
+      const panel = pickerClose.closest('[data-variant-picker-panel]');
+      const trigger = root?.querySelector('[data-product-action="variant-picker-toggle"]');
+      if (panel) panel.hidden = true;
+      root?.classList.remove('is-variant-picker-open');
+      trigger?.setAttribute('aria-expanded', 'false');
+      trigger?.focus();
+      return;
+    }
+
     const closeButton = event.target.closest("[data-quick-view-close]");
     if (closeButton) {
       closeQuickView(closeButton.closest("dialog"));
@@ -294,6 +354,9 @@
     const action = actionButton.dataset.productAction;
     if (action === "favorite") {
       toggleFavorite(actionButton, productCard);
+    } else if (action === "variant-picker-toggle") {
+      if (actionButton.tagName === "A") event.preventDefault();
+      toggleInlineVariantPicker(actionButton, productCard);
     } else if (action === "cart") {
       confirmCart(actionButton, productCard);
     } else if (action === "buy-now") {

@@ -75,7 +75,7 @@ $quickViewMainIndex = $quickViewMainIndex === false ? 0 : $quickViewMainIndex;
                 </div>
                 <div class="quick-view__purchase-buttons">
                     <?php $button = ['label' => 'Ajouter au panier', 'variant' => 'primary', 'icon' => 'shopping-cart', 'iconPosition' => 'start', 'attributes' => ['data-product-action' => 'cart', 'data-product-name' => $quickViewName, 'disabled' => $quickViewIsVariable || $quickViewStock === 0]]; require __DIR__ . '/button.php'; ?>
-                    <?php $button = ['label' => 'Acheter maintenant', 'variant' => 'outline', 'attributes' => ['data-product-action' => 'buy-now', 'disabled' => $quickViewIsVariable || $quickViewStock <= 0 || ($quickViewProduct['currencyReference'] ?? null) !== 'USD']]; require __DIR__ . '/button.php'; ?>
+                    <?php $button = ['label' => 'Acheter maintenant', 'variant' => 'outline', 'attributes' => ['data-product-action' => 'buy-now', 'data-buy-now-authorized' => is_array(\App\Core\Session::get('user')) ? 'true' : 'false', 'disabled' => $quickViewIsVariable || $quickViewStock <= 0 || ($quickViewProduct['currencyReference'] ?? null) !== 'USD']]; require __DIR__ . '/button.php'; ?>
                 </div>
             </div>
             <div class="quick-view__actions">

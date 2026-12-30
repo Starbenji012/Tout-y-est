@@ -32,6 +32,9 @@ if (count($campaigns) !== 2 || $campaigns[0]['id'] !== 10 || $campaigns[0]['prod
     || $campaigns[1]['percentage'] !== '12.50' || $campaigns[1]['promotionEndsAtIso'] !== '2026-12-29T20:00:00Z') {
     throw new RuntimeException('Le résumé ne conserve que les campagnes actives retenues et regroupe leurs produits.');
 }
+if (array_column($campaigns[0]['products'], 'id') !== [6] || array_column($campaigns[1]['products'], 'id') !== [4, 5]) {
+    throw new RuntimeException('Chaque section doit contenir uniquement les produits dont cette campagne détermine réellement le prix.');
+}
 if ($service->effectivePromotionCampaigns([['promotionId' => 12, 'discount' => '0', 'promotionEndsAtIso' => '2026-12-29T20:00:00Z', 'promotionServerNowIso' => $serverNow]]) !== []) {
     throw new RuntimeException('Aucun résumé commercial sans réduction actuellement appliquée.');
 }

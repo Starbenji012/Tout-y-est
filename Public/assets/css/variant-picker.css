@@ -25,11 +25,25 @@
 
 .variant-picker__field select {
   width: 100%;
+  min-width: 0;
   min-height: var(--control-height);
   border: var(--border);
   border-radius: var(--radius-field);
   padding-inline: var(--spacing-sm);
   background-color: var(--brand-gray-100);
+  color: var(--color-anthracite);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* La popup native reste gérée par le navigateur pour préserver clavier et tactile. */
+.variant-picker__field select option {
+  background-color: var(--brand-gray-100);
+  color: var(--color-anthracite);
+}
+
+.variant-picker__field select option:checked {
+  background-color: var(--color-gold);
   color: var(--color-anthracite);
 }
 

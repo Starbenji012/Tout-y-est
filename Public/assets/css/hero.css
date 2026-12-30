@@ -11,6 +11,11 @@
   box-shadow: var(--shadow-medium);
 }
 
+/* La navigation transparente laisse voir le bord haut du Hero sous le menu. */
+.site-header[data-page="home"]:not(.is-sticky) + main .hero-wrapper {
+  border-top-color: transparent;
+}
+
 .hero-wrapper::before {
   position: absolute;
   inset-block: 0;

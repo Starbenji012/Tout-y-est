@@ -15,17 +15,20 @@
 
   const initializePicker = (root) => {
     const payload = root.querySelector("[data-variant-payload]");
-    if (!payload || root.dataset.variantPickerReady === "true") {
-      return;
+    if (!payload) return;
+    if (root.dataset.variantPickerReady !== "true") {
+      root.variantPickerData = JSON.parse(payload.textContent);
+      root.dataset.variantPickerReady = "true";
+      root.dataset.defaultVariantPrice =
+        root.querySelector("[data-variant-price]")?.textContent || "";
+      root.dataset.defaultVariantOldPrice =
+        root.querySelector("[data-variant-old-price]")?.textContent || "";
+      root.dataset.productVariantId = "";
     }
-
-    root.variantPickerData = JSON.parse(payload.textContent);
-    root.dataset.variantPickerReady = "true";
-    root.dataset.defaultVariantPrice =
-      root.querySelector("[data-variant-price]")?.textContent || "";
-    root.dataset.defaultVariantOldPrice =
-      root.querySelector("[data-variant-old-price]")?.textContent || "";
-    root.dataset.productVariantId = "";
+    // Enrichir le select natif seulement si le contrôle accessible commun est chargé.
+    root.querySelectorAll("[data-variant-option]").forEach((select) => {
+      window.SelectControl?.enhance(select);
+    });
   };
 
   const initialize = (scope = document) => {
@@ -64,7 +67,10 @@
 
     if (!complete) {
       if (price) price.textContent = root.dataset.defaultVariantPrice;
-      if (oldPrice) oldPrice.textContent = root.dataset.defaultVariantOldPrice;
+      if (oldPrice) {
+        oldPrice.textContent = root.dataset.defaultVariantOldPrice;
+        oldPrice.hidden = !root.dataset.defaultVariantOldPrice;
+      }
       if (quantity) quantity.max = "99";
       if (availability) {
         setAvailability(
@@ -86,7 +92,10 @@
 
     if (!variant) {
       if (price) price.textContent = root.dataset.defaultVariantPrice;
-      if (oldPrice) oldPrice.textContent = root.dataset.defaultVariantOldPrice;
+      if (oldPrice) {
+        oldPrice.textContent = root.dataset.defaultVariantOldPrice;
+        oldPrice.hidden = !root.dataset.defaultVariantOldPrice;
+      }
       if (quantity) quantity.max = "99";
       if (availability) {
         setAvailability(availability, "Cette combinaison n’existe pas.", true);
@@ -131,7 +140,7 @@
 
     root.dataset.productVariantId = String(variant.id);
     if (addButton) addButton.disabled = false;
-    if (buyButton) buyButton.disabled = false;
+    if (buyButton) buyButton.disabled = buyButton.dataset.buyNowAuthorized !== "true";
     const stockMessage = variant.stock <= 5
       ? `Plus que ${variant.stock} disponible${variant.stock > 1 ? "s" : ""}`
       : "En stock";
@@ -148,4 +157,5 @@
 
   window.VariantPicker = Object.freeze({ initialize });
   initialize();
+  document.addEventListener("DOMContentLoaded", () => initialize(document), { once: true });
 })();

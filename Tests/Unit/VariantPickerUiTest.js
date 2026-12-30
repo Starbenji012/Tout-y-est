@@ -23,7 +23,7 @@ const stylesheet = fs.readFileSync(path.join(root, 'Public/assets/css/variant-pi
           <fieldset><legend>Couleur</legend><select data-variant-option data-option-id="1" aria-label="Couleur"><option value="">Choisir Couleur</option><option value="10">Noir</option><option value="11">Blanc</option></select></fieldset>
           <fieldset><legend>Taille</legend><select data-variant-option data-option-id="2" aria-label="Taille"><option value="">Choisir Taille</option><option value="20">S</option><option value="21">M</option></select></fieldset>
           <p data-variant-availability role="status" aria-live="polite"><i data-lucide="circle-check"></i>Sélectionnez les options.</p>
-          <p data-variant-sku hidden></p><input data-quantity-input value="1" max="99"><button data-product-action="cart" disabled>Ajouter</button><button data-product-action="buy-now" disabled>Acheter maintenant</button>
+          <p data-variant-sku hidden></p><input data-quantity-input value="1" max="99"><button data-product-action="cart" disabled>Ajouter</button><button data-product-action="buy-now" data-buy-now-authorized="true" disabled>Acheter maintenant</button>
         </article>`;
         window.VariantPicker.initialize(host);
       });

@@ -108,9 +108,11 @@ final class ProductService
                     'promotionEndsAtIso' => $end->setTimezone($utc)->format('Y-m-d\\TH:i:s\\Z'),
                     'promotionServerNowIso' => $serverNow->setTimezone($utc)->format('Y-m-d\\TH:i:s\\Z'),
                     'productCount' => 0,
+                    'products' => [],
                 ];
             }
-            $campaigns[$id]['productCount']++;
+            $campaigns[$id]['products'][] = $product;
+            $campaigns[$id]['productCount'] = count($campaigns[$id]['products']);
         }
 
         $campaigns = array_values($campaigns);

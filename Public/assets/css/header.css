@@ -104,6 +104,10 @@
 .header-main {
   border-bottom: var(--border-width) var(--border-style) var(--header-border);
   background-color: var(--header-surface);
+  background-image:
+    radial-gradient(ellipse 13rem 5.5rem at 100% 0%, transparent 74%, color-mix(in srgb, var(--header-gold) 25%, transparent) 74.5%, transparent 75.1%),
+    radial-gradient(ellipse 15rem 6.5rem at 100% 0%, transparent 78%, color-mix(in srgb, var(--header-gold) 13%, transparent) 78.5%, transparent 79.1%),
+    linear-gradient(110deg, #111 0%, var(--brand-gray-900) 55%, #151515 100%);
 }
 
 .header-main__inner {
@@ -514,6 +518,15 @@
 @media (min-width: 48.0625rem) {
   .site-header[data-page="home"]:not(.is-sticky) {
     background: transparent;
+  }
+
+  /* Le header superposé au hero ne doit pas laisser sa bordure claire visible. */
+  .site-header[data-page="home"]:not(.is-sticky) .header-main {
+    border-bottom-color: transparent;
+  }
+
+  .site-header[data-page="home"].is-sticky .header-main {
+    border-bottom-color: var(--header-border);
   }
 
   .site-header[data-page="home"] .site-navigation {
@@ -1152,5 +1165,13 @@
     width: 2.5rem;
     height: 2.5rem;
     flex-basis: 2.5rem;
+  }
+}
+
+@media (max-width: 48rem) {
+  .header-main {
+    background-image:
+      radial-gradient(ellipse 8rem 3.5rem at 100% 0%, transparent 78%, color-mix(in srgb, var(--header-gold) 16%, transparent) 78.7%, transparent 79.3%),
+      linear-gradient(110deg, #111 0%, var(--brand-gray-900) 55%, #151515 100%);
   }
 }

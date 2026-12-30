@@ -31,8 +31,8 @@ final class FavoriteController extends Controller
             'metaDescription' => 'Retrouvez les produits enregistrés dans vos favoris Tout y est.',
             'activePage' => 'favorites',
             'pageLibraries' => ['gsap', 'sweetalert2'],
-            'pageStyles' => ['/assets/css/product-section.css'],
-            'pageScripts' => ['/assets/js/product-section.js', '/assets/js/favorites.js'],
+            'pageStyles' => ['/assets/css/product-section.css', '/assets/css/select-control.css'],
+            'pageScripts' => ['/assets/js/product-section.js', '/assets/js/select-control.js', '/assets/js/favorites.js'],
         ]);
     }
 

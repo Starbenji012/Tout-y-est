@@ -232,6 +232,19 @@
     padding: var(--spacing-md);
   }
 
+  .catalog-results.is-list-view .product-card--promotion-grouped .product-card__information {
+    grid-template-areas:
+      "category actions"
+      "title actions"
+      "price actions";
+  }
+
+  .catalog-results.is-list-view .product-card.is-variant-picker-open .product-card__information {
+    display: flex;
+    align-items: stretch;
+    flex-direction: column;
+  }
+
   .catalog-results.is-list-view .product-card__category { grid-area: category; }
   .catalog-results.is-list-view .product-card__title { grid-area: title; min-height: 0; }
   .catalog-results.is-list-view .product-card__price-container { grid-area: price; margin-top: 0; }

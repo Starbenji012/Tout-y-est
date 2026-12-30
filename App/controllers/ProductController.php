@@ -53,8 +53,8 @@ final class ProductController extends Controller
             'metaDescription' => 'Découvrez les promotions disponibles chez Tout y est.',
             'activePage' => 'promotions',
             'pageLibraries' => ['gsap', 'sweetalert2'],
-            'pageStyles' => ['/assets/css/product-section.css', '/assets/css/shop.css'],
-            'pageScripts' => ['/assets/js/product-section.js'],
+            'pageStyles' => ['/assets/css/product-section.css', '/assets/css/shop.css', '/assets/css/select-control.css'],
+            'pageScripts' => ['/assets/js/product-section.js', '/assets/js/select-control.js'],
             'products' => $products,
             'promotionCampaigns' => $this->productService->effectivePromotionCampaigns($products),
         ]);
@@ -81,8 +81,8 @@ final class ProductController extends Controller
             'metaDescription' => $product['description'],
             'activePage' => 'shop',
             'pageLibraries' => ['gsap', 'sweetalert2'],
-            'pageStyles' => ['/assets/css/product-section.css', '/assets/css/product.css'],
-            'pageScripts' => ['/assets/js/product-section.js', '/assets/js/product.js'],
+            'pageStyles' => ['/assets/css/product-section.css', '/assets/css/product.css', '/assets/css/select-control.css'],
+            'pageScripts' => ['/assets/js/product-section.js', '/assets/js/select-control.js', '/assets/js/product.js'],
             'product' => $product,
             'relatedProducts' => $this->productService->getRelatedProducts($product),
         ]);
@@ -135,6 +135,29 @@ final class ProductController extends Controller
             'html' => $this->renderPartial('components/quick-view', [
                 'product' => $product,
                 'productOptions' => $this->productService->getProductOptions($product),
+            ]),
+        ]);
+    }
+
+    /** Charge à la demande les options publiques d'une carte produit variable. */
+    public function variantOptions(): void
+    {
+        $product = $this->productService->findProduct($this->request->queryInteger('id'));
+        if ($product === null || empty($product['hasOptions'])) {
+            Response::json(['message' => 'Options introuvables pour ce produit.'], 404);
+            return;
+        }
+
+        $variantPicker = $this->productService->getVariantPickerData($product);
+        if (($variantPicker['options'] ?? []) === []) {
+            Response::json(['message' => 'Les options de ce produit ne sont pas disponibles.'], 404);
+            return;
+        }
+
+        Response::json([
+            'html' => $this->renderPartial('components/variant-picker', [
+                'product' => $product,
+                'variantPicker' => $variantPicker,
             ]),
         ]);
     }

@@ -5,12 +5,27 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 if (str_starts_with($argv[1] ?? '', 'card-')) {
     require_once dirname(__DIR__,2) . '/App/Core/Session.php';
     require_once dirname(__DIR__,2) . '/App/models/CatalogVisibility.php';
-    if (($argv[1] ?? '') !== 'card-guest') $_SESSION['user'] = ['id_utilisateur'=>7,'name'=>'TEST'];
-$product = ['id'=>31,'variantId'=>41,'hasOptions'=>($argv[1] ?? '')==='card-variable','name'=>'Produit carte test','category'=>'TEST','description'=>'TEST','price'=>'$20.00','currencyReference'=>'USD','stock'=>8,'productStatus'=>'actif','categoryStatus'=>'actif','variantStatus'=>'actif','variantCombinationValid'=>true,'image'=>'/assets/images/logo/nouveau_logo.jpeg','alt'=>'TEST','width'=>1000,'height'=>1000,'url'=>'/produit?id=31'];
+    if (!in_array(($argv[1] ?? ''), ['card-guest','card-variable-guest'], true)) $_SESSION['user'] = ['id_utilisateur'=>7,'name'=>'TEST'];
+$product = ['id'=>31,'variantId'=>41,'hasOptions'=>in_array(($argv[1] ?? ''), ['card-variable','card-variable-guest'], true),'name'=>'Produit carte test','category'=>'TEST','description'=>'TEST','price'=>'$20.00','currencyReference'=>'USD','stock'=>8,'productStatus'=>'actif','categoryStatus'=>'actif','variantStatus'=>'actif','variantCombinationValid'=>true,'image'=>'/assets/images/logo/nouveau_logo.jpeg','alt'=>'TEST','width'=>1000,'height'=>1000,'url'=>'/produit?id=31'];
     $productCardContext = 'catalog';
     echo '<!doctype html><html lang="fr"><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="test-csrf"></head><body><main data-quick-view-host>';
     require dirname(__DIR__,2) . '/App/views/components/product-card.php';
     echo '</main></body></html>'; exit;
+}
+if (($argv[1] ?? '') === 'variant-options') {
+    $product = ['id'=>31];
+    $variantPicker = [
+        'options' => [
+            ['id'=>1,'name'=>'Couleur','values'=>[['id'=>10,'label'=>'Noir'],['id'=>11,'label'=>'Blanc']]],
+            ['id'=>2,'name'=>'Taille','values'=>[['id'=>20,'label'=>'S'],['id'=>21,'label'=>'M']]],
+        ],
+        'variants' => [
+            ['id'=>101,'selection'=>[1=>10,2=>20],'sku'=>'TEST-NOIR-S','price'=>'$10.00','oldPrice'=>null,'stock'=>4,'status'=>'available'],
+            ['id'=>102,'selection'=>[1=>11,2=>20],'sku'=>'TEST-BLANC-S','price'=>'$12.00','oldPrice'=>'$15.00','stock'=>0,'status'=>'out-of-stock'],
+        ],
+    ];
+    require dirname(__DIR__,2) . '/App/views/components/variant-picker.php';
+    exit;
 }
 if (in_array($argv[1] ?? '', ['product','quick'], true)) {
     $product = ['id'=>1,'variantId'=>2,'name'=>'Produit de test','category'=>'TEST','description'=>'Description de test','price'=>'$20.00','currencyReference'=>'USD','stock'=>10,'image'=>'','alt'=>'TEST','width'=>1000,'height'=>1000];

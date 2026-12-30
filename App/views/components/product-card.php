@@ -8,6 +8,9 @@ if (!isset($product) || !is_array($product)) {
 
 $productCardAnimationDelay = (int) ($productCardAnimationDelay ?? 0);
 $productCardContext = (string) ($productCardContext ?? '');
+$productCardGroupedPromotion = $productCardContext === 'promotions';
+// Le groupe porte déjà le nom et l'échéance : les cartes ne répètent pas ces informations.
+$productCardContext = $productCardGroupedPromotion ? 'promotion-grouped' : $productCardContext;
 
 $productId = (string) ($product['id'] ?? '');
 $productIsVariable = !empty($product['hasOptions']);
@@ -22,9 +25,10 @@ $productCardAvailable = \App\Models\CatalogVisibility::isActive((string) ($produ
     && (int) ($product['stock'] ?? 0) > 0
     && ($product['currencyReference'] ?? null) === 'USD';
 $productCardBuyNowEnabled = $productCardAuthenticated && $productCardAvailable;
+$productCardVariantPanelId = uniqid('product-variant-panel-', false);
 ?>
 
-<article class="product-card" data-product-card data-product-id="<?= htmlspecialchars($productId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-product-variant-id="<?= $productVariantId ?>" data-motion="card" data-motion-delay="<?= (int) ($productCardAnimationDelay ?? 0) ?>">
+<article class="product-card<?= $productCardGroupedPromotion ? ' product-card--promotion-grouped' : '' ?>" data-product-card data-product-id="<?= htmlspecialchars($productId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-product-variant-id="<?= $productVariantId ?>"<?= $productIsVariable ? ' data-variant-picker' : '' ?> data-motion="card" data-motion-delay="<?= (int) ($productCardAnimationDelay ?? 0) ?>">
     <div class="product-card__media">
         <a class="product-card__image-link" href="<?= htmlspecialchars($productUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" aria-label="Voir <?= htmlspecialchars($productName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
             <img
@@ -59,16 +63,18 @@ $productCardBuyNowEnabled = $productCardAuthenticated && $productCardAvailable;
         </h3>
 
         <div class="product-card__price-container">
-            <span class="product-card__price<?= !empty($product['oldPrice']) ? ' product-card__price--sale' : '' ?>"><?= htmlspecialchars((string) $product['price'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
-            <?php if (!empty($product['oldPrice'])): ?>
-                <del class="product-card__old-price"><?= htmlspecialchars((string) $product['oldPrice'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></del>
+            <span class="product-card__price<?= !empty($product['oldPrice']) ? ' product-card__price--sale' : '' ?>"<?= $productIsVariable ? ' data-variant-price' : '' ?>><?= htmlspecialchars((string) $product['price'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
+            <?php if (!empty($product['oldPrice']) || $productIsVariable): ?>
+                <del class="product-card__old-price"<?= $productIsVariable ? ' data-variant-old-price' : '' ?><?= empty($product['oldPrice']) ? ' hidden' : '' ?>><?= htmlspecialchars((string) ($product['oldPrice'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></del>
             <?php endif; ?>
             <?php if (!empty($product['discount'])): ?>
                 <?php $badge = ['label' => '-' . str_replace('.', ',', (string) $product['discount']) . ' %', 'variant' => 'promotion', 'class' => 'product-card__discount']; ?>
                 <?php require __DIR__ . '/badge.php'; ?>
             <?php endif; ?>
         </div>
-        <?php $promotionProduct = $product; require __DIR__ . '/promotion-expiry.php'; ?>
+        <?php if (!$productCardGroupedPromotion): ?>
+            <?php $promotionProduct = $product; require __DIR__ . '/promotion-expiry.php'; ?>
+        <?php endif; ?>
         <?php if ($productCardContext === 'promotions' && !empty($product['discount']) && !empty($product['promotionEndsAtIso'])): ?>
             <?php $promotionCardName = trim((string) ($product['promotionName'] ?? '')); ?>
             <p class="product-card__campaign-label"><?= htmlspecialchars($promotionCardName !== '' ? $promotionCardName : 'Promotion en cours', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?> · <?= htmlspecialchars(str_replace('.', ',', (string) $product['discount']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?> %</p>
@@ -86,13 +92,16 @@ $productCardBuyNowEnabled = $productCardAuthenticated && $productCardAvailable;
                 'class' => 'product-card__add',
                 'href' => $productIsVariable ? $productUrl : null,
                 'attributes' => [
-                    'data-product-action' => $productIsVariable ? 'quick-view' : 'cart',
+                    'data-product-action' => $productIsVariable ? 'variant-picker-toggle' : 'cart',
                     'data-product-name' => $productName,
+                    'aria-expanded' => $productIsVariable ? 'false' : null,
+                    'aria-controls' => $productIsVariable ? $productCardVariantPanelId : null,
                     'disabled' => !$productIsVariable && (int) ($product['stock'] ?? 0) === 0,
                 ],
             ];
             require __DIR__ . '/button.php';
             ?>
+            <?php if (!$productIsVariable): ?>
             <?php
             $button = [
                 'label' => 'Acheter maintenant',
@@ -102,7 +111,6 @@ $productCardBuyNowEnabled = $productCardAuthenticated && $productCardAvailable;
                 'class' => 'product-card__buy-now',
                 'attributes' => [
                     'data-product-action' => 'buy-now',
-                    'data-buy-now-opens-quick-view' => $productIsVariable,
                     'disabled' => !$productCardBuyNowEnabled,
                     'aria-label' => !$productCardAuthenticated
                         ? 'Acheter maintenant. Connectez-vous pour acheter directement.'
@@ -111,8 +119,30 @@ $productCardBuyNowEnabled = $productCardAuthenticated && $productCardAvailable;
             ];
             require __DIR__ . '/button.php';
             ?>
-            <?php if (!$productCardAuthenticated): ?><p class="product-card__buy-now-hint">Connectez-vous pour acheter directement.</p><?php endif; ?>
+            <?php endif; ?>
+            <?php if (!$productCardAuthenticated && !$productIsVariable): ?><p class="product-card__buy-now-hint">Connectez-vous pour acheter directement.</p><?php endif; ?>
         </div>
+
+        <?php if ($productIsVariable): ?>
+            <section class="product-card__variant-panel" id="<?= htmlspecialchars($productCardVariantPanelId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" aria-label="Choix des options pour <?= htmlspecialchars($productName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-variant-picker-panel hidden>
+                <div class="product-card__variant-heading">
+                    <h4>Choisissez votre version</h4>
+                    <button class="product-card__variant-close" type="button" data-variant-picker-close aria-label="Fermer le choix des options"><i data-lucide="x" aria-hidden="true"></i></button>
+                </div>
+                <div data-variant-picker-slot></div>
+                <p class="product-card__variant-status" data-variant-availability role="status" aria-live="polite">Sélectionnez les options pour voir la disponibilité.</p>
+                <div class="product-card__variant-actions">
+                    <div class="quantity-control" role="group" aria-label="Quantité">
+                        <button type="button" aria-label="Diminuer la quantité" data-quantity-change="-1"><i data-lucide="minus" aria-hidden="true"></i></button>
+                        <input type="number" value="1" min="1" max="99" aria-label="Quantité du produit" data-quantity-input>
+                        <button type="button" aria-label="Augmenter la quantité" data-quantity-change="1"><i data-lucide="plus" aria-hidden="true"></i></button>
+                    </div>
+                    <?php $button = ['label' => 'Ajouter au panier', 'variant' => 'primary', 'icon' => 'shopping-cart', 'iconPosition' => 'start', 'attributes' => ['data-product-action' => 'cart', 'data-product-name' => $productName, 'disabled' => true]]; require __DIR__ . '/button.php'; ?>
+                    <?php $button = ['label' => 'Acheter maintenant', 'variant' => 'outline', 'icon' => 'zap', 'iconPosition' => 'start', 'class' => 'product-card__buy-now', 'attributes' => ['data-product-action' => 'buy-now', 'data-buy-now-authorized' => $productCardAuthenticated ? 'true' : 'false', 'disabled' => true]]; require __DIR__ . '/button.php'; ?>
+                </div>
+                <?php if (!$productCardAuthenticated): ?><p class="product-card__buy-now-hint">Connectez-vous pour acheter directement.</p><?php endif; ?>
+            </section>
+        <?php endif; ?>
 
         <?php if ($productCardContext === 'favorites'): ?>
             <?php

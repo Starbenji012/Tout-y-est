@@ -94,7 +94,7 @@ assert.match(draftHtml,/value="Reprise"/);assert.match(draftHtml,/Adresse conser
       }
     }
     // Action produit : transmet seulement la sélection, aucun appel au panier.
-    // Cartes : visiteur guidé, achat simple à quantité 1, produit variable en Quickview.
+    // Cartes : visiteur guidé, achat simple à quantité 1, variantes sélectionnées dans la carte.
     for (const width of [375,390,768,1440]) {
       const guestPage=await browser.newPage({viewport:{width,height:900}});
       const guestMarkup=execFileSync(process.env.PHP_BINARY||'php',[path.join(__dirname,'BuyNowUiFixture.php'),'card-guest'],{encoding:'utf8'});
@@ -128,27 +128,70 @@ assert.match(draftHtml,/value="Reprise"/);assert.match(draftHtml,/Adresse conser
 
       const variablePage=await browser.newPage({viewport:{width,height:900}});
       const variableMarkup=execFileSync(process.env.PHP_BINARY||'php',[path.join(__dirname,'BuyNowUiFixture.php'),'card-variable'],{encoding:'utf8'});
-      let quickViewRequested=false;
+      const optionMarkup=execFileSync(process.env.PHP_BINARY||'php',[path.join(__dirname,'BuyNowUiFixture.php'),'variant-options'],{encoding:'utf8'});
+      let quickViewRequested=false, optionsRequested=0, cartAdds=[], buyNowPost='';
       await variablePage.route('http://checkout.test/**',async route=>{
         const url=new URL(route.request().url());
         if(route.request().method()==='GET'&&url.pathname==='/')return route.fulfill({contentType:'text/html',body:variableMarkup});
-        if(route.request().method()==='GET'&&url.pathname==='/api/produit/apercu'){quickViewRequested=true;return route.fulfill({json:{html:'<dialog data-quick-view-dialog><h2>Choisir une version</h2></dialog>'}});}
+        if(route.request().method()==='GET'&&url.pathname==='/api/produit/options'){optionsRequested++;assert.equal(url.searchParams.get('id'),'31');return route.fulfill({json:{html:optionMarkup}});}
+        if(route.request().method()==='GET'&&url.pathname==='/api/produit/apercu'){quickViewRequested=true;return route.fulfill({json:{html:'<dialog data-quick-view-dialog><h2>Aperçu rapide conservé</h2></dialog>'}});}
+        if(route.request().method()==='POST'&&url.pathname==='/api/checkout/acheter-maintenant'){buyNowPost=route.request().postData()||'';return route.fulfill({status:422,json:{error:'Achat de test bloqué'}});}
         return route.fulfill({status:404});
       });
       await variablePage.goto('http://checkout.test/');
+      for(const file of ['Public/assets/css/variables.css','Public/assets/css/global.css','Public/assets/css/product-section.css','Public/assets/css/variant-picker.css'])await variablePage.addStyleTag({content:read(file)});
+      await variablePage.evaluate(()=>{window.CartStore={add:async(variantId,quantity)=>window.__cartAdds.push([variantId,quantity])};window.__cartAdds=[];});
+      await variablePage.addScriptTag({content:read('Public/assets/js/variant-picker.js')});
       await variablePage.addScriptTag({content:read('Public/assets/js/product-section.js')});
-      const chooseOptions=variablePage.locator('a[data-product-action="quick-view"]');
+      const chooseOptions=variablePage.locator('a[data-product-action="variant-picker-toggle"]');
       assert.equal(await chooseOptions.getAttribute('href'),'/produit?id=31','Sans JavaScript, le lien reste une destination valide vers la fiche produit.');
       await chooseOptions.click();
+      await variablePage.locator('[data-variant-picker-panel]:not([hidden]) [data-variant-option]').first().waitFor();
+      assert.equal(optionsRequested,1,'Les options se chargent une seule fois à la demande.');
+      assert.equal(await chooseOptions.isVisible(),false,'Le bouton de choix est masqué pendant l’ouverture du panneau.');
+      assert.equal(await variablePage.locator('[data-quick-view-dialog]').count(),0,'Choisir les options n’ouvre pas le Quick View.');
+      const selectors=variablePage.locator('[data-variant-picker-panel] [data-variant-option]');
+      await selectors.nth(0).selectOption('10');await selectors.nth(1).selectOption('20');
+      const card=variablePage.locator('[data-product-card]');
+      assert.equal(await card.getAttribute('data-product-variant-id'),'101','La combinaison exacte est sélectionnée.');
+      assert.equal(await card.locator('[data-variant-price]').innerText(),'$10.00','Le prix de la variante est synchronisé.');
+      assert.match(await card.locator('[data-variant-availability]').innerText(),/disponible|stock/i,'Le stock de la variante est annoncé.');
+      await card.locator('[data-quantity-input]').fill('3');
+      await card.locator('[data-product-action="cart"]').click();
+      await variablePage.waitForFunction(()=>window.__cartAdds.length===1);
+      cartAdds=await variablePage.evaluate(()=>window.__cartAdds);
+      assert.deepEqual(cartAdds,[[101,3]],'Le panier reçoit la variante exacte et la quantité choisie.');
+      await card.locator('[data-product-action="buy-now"]').click();
+      await variablePage.waitForFunction(()=>!document.querySelector('[data-product-action="buy-now"]').disabled);
+      assert.match(buyNowPost,/name="variantId"\r\n\r\n101\r\n/,'Acheter maintenant transmet la variante sélectionnée.');
+      assert.match(buyNowPost,/name="quantity"\r\n\r\n3\r\n/,'Acheter maintenant transmet la quantité sélectionnée.');
+      await selectors.nth(0).selectOption('11');await selectors.nth(1).selectOption('20');
+      assert.equal(await card.locator('[data-product-action="cart"]').isDisabled(),true,'Une variante en rupture ne peut pas être ajoutée.');
+      await selectors.nth(1).selectOption('21');
+      assert.match(await card.locator('[data-variant-availability]').innerText(),/n’existe pas/i,'Une combinaison absente est signalée.');
+      assert.equal(await card.locator('[data-product-action="cart"]').isDisabled(),true);
+      await variablePage.locator('[data-variant-picker-close]').click();
+      assert.equal(await variablePage.locator('[data-variant-picker-panel]').isHidden(),true,'Le sélecteur peut être replié.');
+      assert.equal(await chooseOptions.isVisible(),true,'Le bouton de choix revient à la fermeture du panneau.');
+      assert.equal(await variablePage.locator('html').evaluate(el=>el.scrollWidth<=innerWidth),true,'La carte reste sans débordement horizontal à '+width+' px.');
+      await variablePage.locator('[data-product-action="quick-view"]').click();
       await variablePage.waitForFunction(()=>document.querySelector('[data-quick-view-dialog]')?.open===true);
-      assert.equal(quickViewRequested,true,'Choisir les options ouvre le Quick View au lieu de naviguer vers la fiche.');
-      assert.equal(new URL(variablePage.url()).pathname,'/','JavaScript empêche la navigation native lorsque le Quick View est disponible.');
-      await variablePage.locator('[data-quick-view-dialog]').evaluate(dialog=>dialog.close());
-      quickViewRequested=false;
-      await variablePage.locator('[data-product-action="buy-now"]').click();
-      await variablePage.waitForFunction(()=>document.querySelector('[data-quick-view-dialog]')?.open===true);
-      assert.equal(quickViewRequested,true,'produit variable ouvert dans le Quickview '+width);
+      assert.equal(quickViewRequested,true,'L’icône œil conserve le Quick View '+width);
+      assert.equal(new URL(variablePage.url()).pathname,'/','Le Quick View ne remplace pas la navigation vers la fiche.');
       await variablePage.close();
+
+      const variableGuestPage=await browser.newPage({viewport:{width,height:900}});
+      const variableGuestMarkup=execFileSync(process.env.PHP_BINARY||'php',[path.join(__dirname,'BuyNowUiFixture.php'),'card-variable-guest'],{encoding:'utf8'});
+      await variableGuestPage.route('http://checkout.test/**',async route=>route.fulfill({contentType:'application/json',json:{html:optionMarkup}}));
+      await variableGuestPage.route('http://checkout.test/',async route=>route.fulfill({contentType:'text/html',body:variableGuestMarkup}));
+      await variableGuestPage.goto('http://checkout.test/');
+      await variableGuestPage.addScriptTag({content:read('Public/assets/js/variant-picker.js')});
+      await variableGuestPage.addScriptTag({content:read('Public/assets/js/product-section.js')});
+      await variableGuestPage.locator('[data-product-action="variant-picker-toggle"]').click();
+      await variableGuestPage.locator('[data-variant-picker-panel] [data-variant-option]').nth(0).selectOption('10');
+      await variableGuestPage.locator('[data-variant-picker-panel] [data-variant-option]').nth(1).selectOption('20');
+      assert.equal(await variableGuestPage.locator('[data-product-action="buy-now"]').isDisabled(),true,'Le visiteur ne peut pas contourner la connexion via les variantes.');
+      await variableGuestPage.close();
     }
     const page=await browser.newPage();let adds=0,posts=0;
     await page.route('http://checkout.test/**',async route=>{

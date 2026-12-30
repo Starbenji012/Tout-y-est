@@ -145,4 +145,5 @@ return [
     '/api/favoris/fusion' => [$favoriteController, 'merge'],
     '/api/recherche' => [$productController, 'suggestions'],
     '/api/produit/apercu' => [$productController, 'quickView'],
+    '/api/produit/options' => [$productController, 'variantOptions'],
 ];
