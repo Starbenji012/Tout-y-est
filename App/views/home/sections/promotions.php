@@ -7,6 +7,7 @@ if (($promotionalProducts ?? []) === []) {
 $productSection = [
     'id' => 'promotions-title',
     'class' => 'product-section--promotions',
+    'context' => 'promotions',
     'products' => $promotionalProducts,
     'header' => [
         'badge' => ['label' => 'Offres du moment', 'variant' => 'promotion'],

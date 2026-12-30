@@ -82,6 +82,6 @@ final class EmailVerificationController extends Controller
             'pageLibraries' => [],
             'pageStyles' => ['/assets/css/account.css'],
             'verificationStatus' => $status,
-        ]);
+        ], 'auth');
     }
 }

@@ -14,6 +14,8 @@
   --color-black: var(--brand-gray-900);
   --color-gold: #c8a33a;
   --color-gold-dark: #a7831f;
+  /* Or pour le texte sur surface claire : l'accent de marque reste inchangé. */
+  --color-gold-text: #72580f;
   --color-error: #b42318;
   --color-success: #237747; /* État disponible : indicateur accompagné d'un libellé. */
   --color-warning: #a35d0b; /* Affecté / en course, toujours accompagné d'un texte. */
@@ -27,9 +29,9 @@
   --font-size-lg: 1.125rem;
   --font-size-xl: 1.25rem;
   --font-size-subtitle: clamp(1.125rem, 2vw, 1.5rem);
-  --font-size-h1: clamp(2.25rem, 5vw, 3.5rem);
-  --font-size-h2: clamp(1.875rem, 4vw, 2.75rem);
-  --font-size-h3: clamp(1.5rem, 3vw, 2rem);
+  --font-size-h1: clamp(1.875rem, 3.6vw, 2.625rem);
+  --font-size-h2: clamp(1.5rem, 2.6vw, 2rem);
+  --font-size-h3: clamp(1.25rem, 1.9vw, 1.5rem);
   --font-size-h4: 1.25rem;
   --font-size-h5: 1.125rem;
   --font-size-h6: 1rem;
@@ -59,25 +61,35 @@
   --spacing-xl: var(--space-6);
   --spacing-xxl: var(--space-7);
 
-  /* Couleurs sémantiques */
-  --color-primary: var(--color-gold);
-  --color-primary-hover: var(--color-gold-dark);
+  /* Rôles sémantiques. Les surfaces claires utilisent les gris de marque, jamais #fff. */
+  --color-surface: var(--brand-gray-50);
+  --color-surface-raised: var(--brand-gray-100);
+  --color-surface-muted: var(--brand-gray-200);
+  --color-surface-control: var(--brand-gray-50);
+  --color-text-primary: var(--brand-gray-900);
+  --color-text-secondary: var(--brand-gray-800);
+  --color-text-on-dark: var(--brand-gray-50);
+  --color-text-accent: var(--color-gold-text);
+  --color-primary: var(--color-text-accent);
+  --color-primary-hover: #60470a;
   --color-secondary: var(--color-anthracite);
   --color-secondary-hover: var(--brand-gray-800);
   --color-accent: var(--color-gold);
   --color-heading: var(--color-anthracite);
-  --color-text: var(--color-anthracite);
-  --color-text-muted: var(--brand-gray-800);
+  --color-text: var(--color-text-primary);
+  --color-text-muted: var(--color-text-secondary);
   --color-text-light: var(--brand-gray-50);
   --color-background: var(--brand-gray-200);
   --color-background-subtle: var(--brand-gray-300);
   --color-background-muted: var(--brand-gray-300);
   --color-overlay: color-mix(in srgb, var(--brand-gray-900) 62%, transparent);
   --color-focus-ring: color-mix(in srgb, var(--color-gold) 24%, transparent);
+  --color-focus-visible: var(--color-gold-dark);
 
   /* Bordures et rayons */
   --color-border: var(--brand-gray-400);
   --color-border-strong: var(--brand-gray-700);
+  --color-control-border: var(--brand-gray-700);
   --border-width: 1px;
   --border-style: solid;
   --border: var(--border-width) var(--border-style) var(--color-border);
@@ -120,11 +132,15 @@
   --font-size-paragraph: var(--font-size-base);
   --font-size-button: var(--font-size-sm);
   --font-size-label: var(--font-size-sm);
-  --section-spacing: clamp(3rem, 8vw, 6rem);
-  --container-padding: clamp(1rem, 4vw, 2rem);
-  --container-width: 75rem;
-  --control-height: 3rem;
-  --button-min-width: 7rem;
+  --section-spacing: clamp(2.5rem, 5vw, 4rem);
+  --page-gutter: clamp(1rem, 3vw, 1.75rem);
+  --container-padding: var(--page-gutter);
+  --content-max-width: 75rem;
+  --container-width: var(--content-max-width);
+  --control-height: 2.875rem;
+  --target-size-min: 1.5rem;
+  --target-size-comfortable: 2.75rem;
+  --button-min-width: 0;
   --icon-size-sm: 1rem;
   --icon-size: 1.25rem;
   --icon-size-lg: 1.5rem;

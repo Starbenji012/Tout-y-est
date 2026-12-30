@@ -17,7 +17,7 @@ $siteSocialLinks = array_values(array_filter(
 
 <a class="site-header__skip-link" href="#main-content">Aller au contenu</a>
 
-<header class="site-header" data-header>
+<header class="site-header" data-header data-page="<?= htmlspecialchars((string) $activePage, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
     <!-- Barre supérieure -->
     <div class="top-bar">
         <div class="container top-bar__inner">
@@ -74,14 +74,14 @@ $siteSocialLinks = array_values(array_filter(
             </form>
 
             <div class="header-actions">
-                <a class="header-action header-action--desktop<?= $activePage === 'favorites' ? ' is-active' : '' ?>" href="/favoris" aria-label="Favoris, 0 article" data-favorites-link<?= $activePage === 'favorites' ? ' aria-current="page"' : '' ?>>
+                <a class="header-action header-action--desktop header-action--mobile-icon<?= $activePage === 'favorites' ? ' is-active' : '' ?>" href="/favoris" aria-label="Favoris, 0 article" data-favorites-link<?= $activePage === 'favorites' ? ' aria-current="page"' : '' ?>>
                     <span class="header-action__icon">
                         <i data-lucide="heart" aria-hidden="true"></i>
                         <span class="action-badge" aria-hidden="true" data-favorites-count>0</span>
                     </span>
                     <span class="header-action__label">Favoris</span>
                 </a>
-                <a class="header-action header-action--desktop<?= $activePage === 'account' ? ' is-active' : '' ?>" href="/compte" aria-label="Mon compte"<?= $activePage === 'account' ? ' aria-current="page"' : '' ?>>
+                <a class="header-action header-action--desktop header-action--mobile-icon header-action--account<?= $activePage === 'account' ? ' is-active' : '' ?>" href="/compte" aria-label="Mon compte"<?= $activePage === 'account' ? ' aria-current="page"' : '' ?>>
                     <span class="header-action__icon">
                         <?php if (is_array($headerUser)): ?>
                             <?php $avatarName = $headerUser['name'] ?? ''; $avatarSize = 'compact'; require __DIR__ . '/user-avatar.php'; ?>
@@ -127,7 +127,7 @@ $siteSocialLinks = array_values(array_filter(
 
         <ul class="container site-navigation__list">
             <li>
-                <a class="site-navigation__link<?= $activePage === 'home' ? ' is-active' : '' ?>" href="/"<?= $activePage === 'home' ? ' aria-current="page"' : '' ?>>Accueil</a>
+                <a class="site-navigation__link<?= $activePage === 'home' ? ' is-active' : '' ?>" href="/"<?= $activePage === 'home' ? ' aria-current="page"' : '' ?>><i data-lucide="house" aria-hidden="true"></i><span>Accueil</span></a>
             </li>
             <li>
                 <button class="site-navigation__categories<?= $activePage === 'categories' ? ' is-active' : '' ?>" type="button" aria-haspopup="true" aria-controls="category-navigation" aria-expanded="false" data-categories-trigger>
@@ -137,13 +137,13 @@ $siteSocialLinks = array_values(array_filter(
                 </button>
             </li>
             <li>
-                <a class="site-navigation__link<?= $activePage === 'shop' ? ' is-active' : '' ?>" href="/boutique"<?= $activePage === 'shop' ? ' aria-current="page"' : '' ?>>Boutique</a>
+                <a class="site-navigation__link<?= $activePage === 'shop' ? ' is-active' : '' ?>" href="/boutique"<?= $activePage === 'shop' ? ' aria-current="page"' : '' ?>><i data-lucide="store" aria-hidden="true"></i><span>Boutique</span></a>
             </li>
             <li>
-                <a class="site-navigation__link<?= $activePage === 'promotions' ? ' is-active' : '' ?>" href="/promotions"<?= $activePage === 'promotions' ? ' aria-current="page"' : '' ?>>Promotions</a>
+                <a class="site-navigation__link<?= $activePage === 'promotions' ? ' is-active' : '' ?>" href="/promotions"<?= $activePage === 'promotions' ? ' aria-current="page"' : '' ?>><i data-lucide="tag" aria-hidden="true"></i><span>Promotions</span></a>
             </li>
             <li class="site-navigation__mobile-action">
-                <a class="site-navigation__link" href="/#footer-about">À propos</a>
+                <a class="site-navigation__link" href="/#footer-about"><i data-lucide="circle-help" aria-hidden="true"></i><span>À propos</span></a>
             </li>
         </ul>
         <?php require __DIR__ . '/category-navigation.php'; ?>

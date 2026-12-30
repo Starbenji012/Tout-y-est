@@ -22,7 +22,7 @@ $csrfTokenValue = htmlspecialchars((string) ($csrfToken ?? ''), ENT_QUOTES | ENT
                     <input type="hidden" name="_token" value="<?= $csrfTokenValue ?>">
                     <div class="account-field">
                         <label for="reset-email">Adresse e-mail</label>
-                        <input id="reset-email" type="email" name="email" autocomplete="email" required maxlength="254">
+                        <input id="reset-email" type="email" name="email" autocomplete="email" placeholder="Votre adresse e-mail" required maxlength="254">
                     </div>
                     <?php $button = ['label' => 'Recevoir le lien', 'variant' => 'primary', 'type' => 'submit', 'icon' => 'send']; ?>
                     <?php require dirname(__DIR__) . '/components/button.php'; ?>

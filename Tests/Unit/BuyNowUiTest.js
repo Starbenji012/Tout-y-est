@@ -137,6 +137,14 @@ assert.match(draftHtml,/value="Reprise"/);assert.match(draftHtml,/Adresse conser
       });
       await variablePage.goto('http://checkout.test/');
       await variablePage.addScriptTag({content:read('Public/assets/js/product-section.js')});
+      const chooseOptions=variablePage.locator('a[data-product-action="quick-view"]');
+      assert.equal(await chooseOptions.getAttribute('href'),'/produit?id=31','Sans JavaScript, le lien reste une destination valide vers la fiche produit.');
+      await chooseOptions.click();
+      await variablePage.waitForFunction(()=>document.querySelector('[data-quick-view-dialog]')?.open===true);
+      assert.equal(quickViewRequested,true,'Choisir les options ouvre le Quick View au lieu de naviguer vers la fiche.');
+      assert.equal(new URL(variablePage.url()).pathname,'/','JavaScript empêche la navigation native lorsque le Quick View est disponible.');
+      await variablePage.locator('[data-quick-view-dialog]').evaluate(dialog=>dialog.close());
+      quickViewRequested=false;
       await variablePage.locator('[data-product-action="buy-now"]').click();
       await variablePage.waitForFunction(()=>document.querySelector('[data-quick-view-dialog]')?.open===true);
       assert.equal(quickViewRequested,true,'produit variable ouvert dans le Quickview '+width);

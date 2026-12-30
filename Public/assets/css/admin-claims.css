@@ -2,13 +2,13 @@
 .admin-claims__header { margin-bottom:var(--spacing-lg); }
 .admin-claims__header h1,.admin-claims__detail h1 { margin:0 0 var(--spacing-xs); font-size:var(--font-size-h3); line-height:1.25; }
 .admin-claims__header p:last-child,.admin-claims__eyebrow { color:var(--color-text-muted); }
-.admin-claims__eyebrow { margin:0 0 var(--spacing-xs); color:var(--color-gold-dark); font-weight:600; }
-.admin-claims__panel,.admin-claims__detail { min-width:0; padding:var(--spacing-lg); border:var(--border); border-radius:var(--radius-card); background:var(--color-white,#fff); }
+.admin-claims__eyebrow { margin:0 0 var(--spacing-xs); color:var(--color-text-accent); font-weight:var(--font-weight-semibold); }
+.admin-claims__panel,.admin-claims__detail { min-width:0; padding:var(--spacing-lg); border:var(--border); border-radius:var(--radius-card); background:var(--color-surface-raised); }
 .admin-claims__filter { display:flex; flex-wrap:wrap; align-items:center; gap:var(--spacing-sm); margin-bottom:var(--spacing-md); }
 .admin-claims__filter label { font-weight:var(--font-weight-medium); }
-.admin-claims__filter select,.admin-claims__close-form textarea { min-height:var(--control-height); padding:var(--spacing-sm); border:var(--border); border-radius:var(--radius-field); background:var(--color-white,#fff); color:inherit; font:inherit; }
+.admin-claims__filter select,.admin-claims__close-form textarea { min-height:var(--control-height); padding:var(--spacing-sm); border:var(--border-width) var(--border-style) var(--color-control-border); border-radius:var(--radius-field); background:var(--color-surface-control); color:inherit; font:inherit; }
 .admin-claims__filter select { min-width:14rem; }
-.admin-claims :is(a,button,select,textarea):focus-visible { outline:2px solid var(--color-gold-dark); outline-offset:2px; }
+.admin-claims :is(a,button,select,textarea):focus-visible { outline:3px solid var(--color-focus-visible); outline-offset:3px; }
 .admin-claims__table-wrap { overflow-x:auto; }
 .admin-claims table { width:100%; border-collapse:collapse; text-align:left; }
 .admin-claims th,.admin-claims td { padding:var(--spacing-sm) var(--spacing-md); border-bottom:var(--border); vertical-align:middle; }
@@ -16,14 +16,14 @@
 .admin-claims__status { display:inline-flex; padding:.2rem .65rem; border:var(--border); border-radius:999px; background:var(--brand-gray-100); font-weight:500; }
 .admin-claims__empty { padding:var(--spacing-md); border:var(--border); border-radius:var(--radius-field); }
 .admin-claims__notice { margin:0 0 var(--spacing-md); padding:var(--spacing-md); border:var(--border); border-radius:var(--radius-field); line-height:1.5; }
-.admin-claims__notice--success { border-color:var(--color-success,#286344); }
-.admin-claims__notice--error { border-color:var(--color-danger,#9b2c2c); }
+.admin-claims__notice--success { border-color:var(--color-success); }
+.admin-claims__notice--error { border-color:var(--color-error); }
 .admin-claims__detail-head { display:flex; flex-wrap:wrap; align-items:start; justify-content:space-between; gap:var(--spacing-md); margin-bottom:var(--spacing-lg); }
 .admin-claims__detail > section { display:grid; gap:var(--spacing-sm); min-width:0; }
 .admin-claims__detail > .admin-claims__resolution { margin-block-start:var(--spacing-md); }
 .admin-claims__detail h2 { margin:0; font-size:var(--font-size-lg); }
 .admin-claims__body,.admin-claims__resolution { padding:var(--spacing-md); border:var(--border); border-radius:var(--radius-field); background:var(--brand-gray-100); line-height:1.65; overflow-wrap:anywhere; }
-.admin-claims__resolution { border-inline-start:3px solid var(--color-gold-dark); background:color-mix(in srgb,var(--color-gold) 8%,var(--color-white,#fff)); }
+.admin-claims__resolution { border-inline-start:3px solid var(--color-gold-dark); background:color-mix(in srgb,var(--color-gold) 8%,var(--color-surface)); }
 .admin-claims__resolution p { margin:0; }
 .admin-claims__actions { display:grid; gap:var(--spacing-md); margin-top:var(--spacing-lg); padding-top:var(--spacing-lg); border-top:var(--border); }
 .admin-claims__actions form { min-width:0; margin:0; }

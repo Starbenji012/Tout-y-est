@@ -3,7 +3,14 @@
 $productSection = [
     'id' => 'promotions-page-title',
     'class' => 'product-section--promotions product-section--shop',
+    'context' => 'promotions',
     'products' => $products ?? [],
+    'banner' => !empty($promotionCampaigns) ? [
+        'id' => 'promotions-campaigns-title',
+        'title' => 'Les campagnes en cours',
+        'text' => 'Les réductions affichées sont celles actuellement appliquées aux produits ci-dessous.',
+        'campaigns' => $promotionCampaigns,
+    ] : null,
     'header' => [
         'headingLevel' => 1,
         'badge' => ['label' => 'Offres du moment', 'variant' => 'promotion'],

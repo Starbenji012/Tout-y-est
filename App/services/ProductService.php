@@ -79,6 +79,48 @@ final class ProductService
         return $this->withBadge(array_values($products), 'Promotion', 'promotion');
     }
 
+    /** Résume uniquement les campagnes réellement retenues sur les produits affichés. */
+    public function effectivePromotionCampaigns(array $products): array
+    {
+        $campaigns = [];
+        $utc = new DateTimeZone('UTC');
+
+        foreach ($products as $product) {
+            if (!is_array($product) || empty($product['discount'])) continue;
+            $id = (int) ($product['promotionId'] ?? 0);
+            $endValue = $product['promotionEndsAtIso'] ?? null;
+            $nowValue = $product['promotionServerNowIso'] ?? null;
+            if ($id < 1 || !is_string($endValue) || !is_string($nowValue) || $endValue === '' || $nowValue === '') continue;
+
+            try {
+                $end = new DateTimeImmutable($endValue, $utc);
+                $serverNow = new DateTimeImmutable($nowValue, $utc);
+            } catch (\Exception) {
+                continue;
+            }
+            if ($end <= $serverNow) continue;
+
+            if (!isset($campaigns[$id])) {
+                $campaigns[$id] = [
+                    'id' => $id,
+                    'name' => trim((string) ($product['promotionName'] ?? '')),
+                    'percentage' => trim((string) ($product['promotionRate'] ?? $product['discount'])),
+                    'promotionEndsAtIso' => $end->setTimezone($utc)->format('Y-m-d\\TH:i:s\\Z'),
+                    'promotionServerNowIso' => $serverNow->setTimezone($utc)->format('Y-m-d\\TH:i:s\\Z'),
+                    'productCount' => 0,
+                ];
+            }
+            $campaigns[$id]['productCount']++;
+        }
+
+        $campaigns = array_values($campaigns);
+        usort($campaigns, static fn (array $first, array $second): int =>
+            strcmp($first['promotionEndsAtIso'], $second['promotionEndsAtIso']) ?: ($first['id'] <=> $second['id'])
+        );
+
+        return $campaigns;
+    }
+
     /** Limite les promotions au nombre nécessaire sur la page d'accueil. */
     public function getPromotionPreview(): array
     {
@@ -396,7 +438,7 @@ final class ProductService
                     'name' => 'Article indisponible', 'sku' => '', 'price' => 'Prix indisponible',
                     'priceMinor' => 0, 'currencyReference' => MoneyService::REFERENCE,
                     'stock' => 0, 'variantStatus' => 'inactif', 'variantCombinationValid' => false,
-                    'image' => '/assets/images/branding/logo-square.png',
+                    'image' => '/assets/images/logo/nouveau_logo.jpeg',
                     'alt' => 'Article indisponible', 'url' => '/boutique'];
             }
             return $this->mapDatabaseProduct($product, false);
@@ -672,7 +714,7 @@ final class ProductService
         $currency = $product['devise_reference'] ?? null;
         $stock = (int) ($product['stock'] ?? 0);
         $badge = $this->databaseBadge($product, $discount, $stock);
-        $image = self::localProductImage((string) ($product['image'] ?? '')) ?? '/assets/images/branding/logo-square.png';
+        $image = self::localProductImage((string) ($product['image'] ?? '')) ?? '/assets/images/logo/nouveau_logo.jpeg';
         $promotionNow = $this->promotionNow($product);
         $promotionEnd = isset($product['promotion_ends_at']) ? (string) $product['promotion_ends_at'] : null;
         $promotionEndIso = $this->promotionEndIso($promotionEnd);

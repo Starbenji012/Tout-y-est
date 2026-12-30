@@ -208,7 +208,10 @@
       return;
     }
 
-    button.disabled = true;
+    const isFallbackLink = button.tagName === "A";
+    const fallbackLink = isFallbackLink ? button.href : "";
+    if (!isFallbackLink) button.disabled = true;
+    button.setAttribute("aria-busy", "true");
     try {
       const response = await fetch(
         `/api/produit/apercu?id=${encodeURIComponent(productId)}`,
@@ -227,9 +230,14 @@
         revealQuickView(dialog, button);
       }
     } catch {
-      notify("Impossible d’afficher ce produit", "error");
+      if (fallbackLink) {
+        window.location.assign(fallbackLink);
+      } else {
+        notify("Impossible d’afficher ce produit", "error");
+      }
     } finally {
-      button.disabled = false;
+      if (!isFallbackLink) button.disabled = false;
+      button.removeAttribute("aria-busy");
     }
   };
 
@@ -295,6 +303,7 @@
         buyNow(actionButton, productCard);
       }
     } else if (action === "quick-view") {
+      if (actionButton.tagName === "A") event.preventDefault();
       openQuickView(productCard.dataset.productId, actionButton);
     }
 

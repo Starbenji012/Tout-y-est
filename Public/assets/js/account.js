@@ -163,8 +163,13 @@
 
   view.addEventListener("focusout", (event) => {
     if (event.target.matches("[data-validate]")) {
-      event.target.dataset.touched = "true";
-      validation?.validateField(event.target, true);
+      // A blank field is not reported merely because it received and lost focus.
+      // Required-field feedback is shown on submit; non-empty malformed input is
+      // still validated as soon as the customer leaves the field.
+      if (event.target.value.trim() !== "" || event.target.dataset.touched === "true") {
+        event.target.dataset.touched = "true";
+        validation?.validateField(event.target, true);
+      }
     }
   });
 

@@ -53,6 +53,7 @@ $productSectionBreadcrumb = $productSectionConfig['breadcrumb'] ?? [];
             'emptyState' => $productSectionEmptyState,
             'footerAction' => $productSectionFooterAction,
             'pagination' => $productSectionPagination,
+            'context' => (string) ($productSectionConfig['context'] ?? ''),
         ];
         require __DIR__ . '/product-results.php';
         ?>

@@ -9,7 +9,7 @@ $escape = static fn (mixed $value): string => htmlspecialchars((string) $value, 
         <li<?= !empty($item['product']['promotionEndsAtIso']) ? ' data-promotion-end="' . $escape($item['product']['promotionEndsAtIso']) . '" data-promotion-server-now="' . $escape($item['product']['promotionServerNowIso'] ?? '') . '"' : '' ?>>
             <div class="checkout-product__media">
                 <?php $thumbnail = (string) ($item['product']['image'] ?? ''); ?>
-                <?php if ($thumbnail !== '' && $thumbnail !== '/assets/images/branding/logo-square.png'): ?>
+                <?php if ($thumbnail !== '' && $thumbnail !== '/assets/images/logo/nouveau_logo.jpeg'): ?>
                     <img src="<?= $escape($thumbnail) ?>" alt="<?= $escape($item['product']['name']) ?>" width="96" height="96" loading="lazy" decoding="async">
                 <?php else: ?><span class="checkout-product__placeholder" role="img" aria-label="Image du produit non disponible"><i data-lucide="image-off" aria-hidden="true"></i><small aria-hidden="true">Sans image</small></span><?php endif; ?>
             </div>

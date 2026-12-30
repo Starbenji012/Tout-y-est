@@ -33,7 +33,7 @@ if (preg_match('/^[1-9][0-9]{6,14}$/D', $footerWhatsApp)) {
     <title><?= htmlspecialchars($title ?? 'Tout y est', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
 
     <!-- Icône du site -->
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars($favicon ?? '/assets/images/branding/favicon.png', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
+    <link rel="icon" href="<?= htmlspecialchars($favicon ?? '/assets/images/logo/nouveau_logo.jpeg', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
 
     <!-- Typographie -->
     <link rel="preconnect" href="https://fonts.googleapis.com">

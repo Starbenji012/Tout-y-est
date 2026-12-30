@@ -93,7 +93,7 @@ final class PasswordResetController extends Controller
             'authErrors' => $errors,
             'resetSubmitted' => $submitted,
             'csrfToken' => CsrfMiddleware::token(),
-        ]);
+        ], 'auth');
     }
 
     private function renderForm(string $token, string $status, array $errors = []): void
@@ -108,6 +108,6 @@ final class PasswordResetController extends Controller
             'resetStatus' => $status,
             'authErrors' => $errors,
             'csrfToken' => CsrfMiddleware::token(),
-        ]);
+        ], 'auth');
     }
 }

@@ -35,6 +35,17 @@ use App\Services\SmtpEmailSender;
 use App\Models\Product;
 use App\Services\ProductService;
 
+// Une erreur HTTP non interceptée reste neutre pour le visiteur ; le détail est journalisé côté serveur.
+set_exception_handler(static function (Throwable $exception): void {
+    error_log('Erreur HTTP non interceptée : ' . $exception);
+    if (!headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: text/html; charset=UTF-8');
+        header('Cache-Control: no-store');
+    }
+    require dirname(__DIR__) . '/App/views/errors/500.php';
+});
+
 // Laisse le serveur PHP livrer directement les images, feuilles de style et scripts.
 if (PHP_SAPI === 'cli-server') {
     $requestedPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
@@ -150,7 +161,6 @@ define('APP_DELIVERY_WORKFLOW_MODE', $appConfig['delivery_workflow_mode']);
 $deliveryWorkflowMode = new \App\Services\DeliveryWorkflowMode($appConfig['delivery_workflow_mode']);
 $databaseConfig = require dirname(__DIR__) . '/Config/database.php';
 $database = null;
-Session::start();
 
 try {
     $database = Database::connect($databaseConfig);
@@ -165,11 +175,13 @@ try {
         http_response_code(503);
         header('Content-Type: text/html; charset=UTF-8');
         header('Cache-Control: no-store');
-        echo '<!doctype html><html lang="fr"><meta charset="UTF-8"><title>Service indisponible | Tout y est</title><main><h1>Nous revenons bientôt</h1><p>La boutique est momentanément indisponible. Merci de réessayer dans quelques instants.</p></main></html>';
+        require dirname(__DIR__) . '/App/views/errors/service-unavailable.php';
         return;
     }
     $productService = new ProductService(demoEnabled: true);
 }
+// Une réponse 503 ne démarre pas de session et reste indépendante de la base.
+Session::start();
 $moneyService = $moneyService ?? new MoneyService();
 $request = new Request();
 $userModel = $database instanceof PDO ? new User($database) : null;

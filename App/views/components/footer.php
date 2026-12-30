@@ -9,7 +9,6 @@
                 <p class="footer-description">
                     Une boutique pensée pour réunir simplement les produits utiles à votre quotidien.
                 </p>
-                <p class="footer-slogan">Tout ce qu'il vous faut, au même endroit.</p>
             </section>
 
             <nav class="footer-navigation-container" aria-labelledby="footer-navigation-title">

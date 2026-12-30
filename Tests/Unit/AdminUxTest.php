@@ -30,9 +30,14 @@ $assert(substr_count($cards,'aria-label="Voir la commande')===6&&str_contains($c
 $assert(str_contains($cards,'admin-order-status--positive')&&str_contains($cards,'admin-order-status--negative')&&str_contains($cards,'admin-order-status--pending'),'Tons états séparés');
 $assert(str_contains($cards,'61 250 FC')&&str_contains($cards,'Client TEST')&&str_contains($cards,'07/11/2026 à 17:15'),'Informations secondaires conservées');
 $header=file_get_contents($root.'/App/views/components/header.php');
+$brand=file_get_contents($root.'/App/views/components/brand.php');
+$assert(str_contains($brand,'/assets/images/logo/nouveau_logo.jpeg')&&str_contains($brand,'width="640"')&&str_contains($brand,'height="640"')&&!str_contains($brand,'cart-icon.png')&&!str_contains($brand,'brand-name')&&!str_contains($brand,'brand-slogan'),'Logo officiel utilisé seul, à sa taille native');
 $assert(substr_count($header,'if ($showAdminBridge ?? false)')===2,'Pont administration desktop et mobile conditionnel');
 $assert(substr_count($header,'href="/admin/commandes"')===2&&substr_count($header,'data-lucide="layout-dashboard"')===2&&substr_count($header,'Espace administration')>=2,'Lien Administration avec icône et libellé explicite');
 $assert(strpos($header,'Mon compte')<strpos($header,'Espace administration'),'Lien Administration placé à proximité de Mon compte');
+$assert(substr_count($header,'header-action--mobile-icon')===2,'Favoris et compte accessibles depuis la rangée mobile');
+$footer=file_get_contents($root.'/App/views/components/footer.php');
+$assert(str_contains($footer,'footer-contact-link')&&!str_contains($footer,'footer-slogan'),'Liens de contact conservés sans slogan dupliqué');
 $sessionHeader='';
 foreach([false,true] as $adminBridge){ob_start();$showAdminBridge=$adminBridge;require $root.'/App/views/components/header.php';$sessionHeader=(string)ob_get_clean();$adminLinks=substr_count($sessionHeader,'href="/admin/commandes"');$assert($adminLinks===($adminBridge?2:0),$adminBridge?'Pont rendu pour le booléen Admin serveur':'Aucun pont rendu sans autorisation Admin serveur');}
 $controller=file_get_contents($root.'/App/core/Controller.php');
@@ -43,9 +48,20 @@ $assert(str_contains($adminAccessSource,"role'] !== 'admin'")&&str_contains($adm
 $accessRoute=file_get_contents($root.'/App/controllers/Admin/AccessController.php');
 $assert(str_contains($accessRoute,'$access->requireCurrentAdmin()'),'Accès direct Admin toujours gardé côté serveur');
 $adminCss=file_get_contents($root.'/Public/assets/css/admin.css');
-$assert(str_contains($adminCss,'.admin-header__brand > .brand-component { width:100%; min-width:0; max-width:100%; }')&&str_contains($adminCss,'.admin-header .brand-name,.admin-header .brand-slogan { white-space:normal; overflow-wrap:anywhere; }')&&!str_contains($adminCss,'overflow-x:hidden'),'Sidebar dimensionnée par ses contenus, sans masquage du débordement');
+$assert(str_contains($adminCss,'.admin-header__brand > .brand-component { width:100%; min-width:0; max-width:100%; }')&&str_contains($adminCss,'.admin-header .brand-logo { width:4.25rem; }')&&str_contains($adminCss,'grid-template-columns:16rem minmax(0,1fr)')&&!str_contains($adminCss,'overflow-x:hidden'),'Logo intégré à la sidebar compacte sans masquer de débordement');
+$assert(str_contains($adminCss,'background:var(--brand-gray-900)')&&str_contains($adminCss,'color:var(--color-text-on-dark)')&&str_contains($adminCss,'color:var(--color-gold)'),'Sidebar sombre avec libellés lisibles et état actif doré');
 $headerCss=file_get_contents($root.'/Public/assets/css/header.css');
-$assert(str_contains($headerCss,'.header-action--admin .header-action__label')&&str_contains($headerCss,'max-width: 7.5rem'),'Libellé Administration repliable dans le header desktop');
+$assert(str_contains($headerCss,'.header-action--admin .header-action__label')&&str_contains($headerCss,'max-width: 8rem'),'Libellé Administration repliable dans le header desktop');
+$assert(str_contains($headerCss,'.header-action--mobile-icon')&&str_contains($headerCss,'grid-template-rows: auto auto'),'Actions mobiles et recherche organisées sur deux rangées adaptatives');
+$assert(str_contains($headerCss,'--header-surface: var(--brand-gray-900)')&&str_contains($headerCss,'--header-control-surface: var(--brand-gray-100)')&&str_contains($headerCss,'--header-light-text: var(--brand-gray-50)'),'Header anthracite, recherche claire et actions contrastées');
+$assert(str_contains($headerCss,'.header-action--admin {')&&str_contains($headerCss,'max-width: 8.5rem'),'Lien Admin nommé et compact sur tablette');
+$assert(str_contains($headerCss,'@media (max-width: 48rem)')&&str_contains($headerCss,'grid-template-columns: auto minmax(0, 1fr) auto')&&str_contains($headerCss,'@media (max-width: 24rem)'),'Header adapté aux largeurs 375 px et 768 px, avec resserrement sous 384 px');
+$globalCss=file_get_contents($root.'/Public/assets/css/global.css');
+$assert(str_contains($headerCss,'.header-brand-container .brand-logo')&&str_contains($globalCss,'.brand-logo')&&str_contains($globalCss,'mix-blend-mode: screen')&&!str_contains($globalCss,'mask-image'),'Logo public entier, sans masque ni recadrage');
+$footerCss=file_get_contents($root.'/Public/assets/css/footer.css');
+$assert(str_contains($footerCss,'@media (max-width: 64rem)')&&str_contains($footerCss,'@media (max-width: 40rem)')&&str_contains($footerCss,'.footer-grid {')&&str_contains($footerCss,'grid-template-columns: 1fr;'),'Footer refluant de deux colonnes à une colonne sur petit écran');
+$assert(str_contains($footerCss,'background: linear-gradient(120deg, #101010, var(--brand-gray-900) 62%, #141414)')&&str_contains($footerCss,'gap: 0')&&str_contains($footerCss,'color: var(--color-text-on-dark)'),'Footer anthracite, liens rapprochés et contrastés');
+$assert(str_contains($adminCss,'@media(min-width:64.01rem)')&&str_contains($adminCss,'@media(max-width:64rem)'),'Navigation Admin en sidebar desktop et navigation refluante tablette/mobile');
 $entry=file_get_contents($root.'/Public/index.php');
 $assert(str_contains($entry,"str_starts_with(\$requestPath,'/admin/')"),'Protection commune pages Admin');
 $list=file_get_contents($root.'/App/views/admin/orders.php');$assert(str_contains($list,'<noscript>')&&!str_contains($list,"'label'=>'Filtrer'"),'Fallback seulement sans JS');

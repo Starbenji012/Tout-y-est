@@ -21,8 +21,8 @@ $invalidLink = $resetStatus !== 'valid' && $resetStatus !== 'expired' && $authEr
                     <form class="account-form" action="/reinitialiser-mot-de-passe/appliquer" method="post">
                         <input type="hidden" name="_token" value="<?= $csrfTokenValue ?>">
                         <input type="hidden" name="token" value="<?= $tokenValue ?>">
-                        <div class="account-field"><label for="reset-password">Nouveau mot de passe</label><input id="reset-password" type="password" name="password" autocomplete="new-password" required minlength="8"></div>
-                        <div class="account-field"><label for="reset-password-confirmation">Confirmer le mot de passe</label><input id="reset-password-confirmation" type="password" name="password_confirmation" autocomplete="new-password" required minlength="8"></div>
+                        <div class="account-field"><label for="reset-password">Nouveau mot de passe</label><input id="reset-password" type="password" name="password" autocomplete="new-password" placeholder="Au moins 8 caractères" required minlength="8"></div>
+                        <div class="account-field"><label for="reset-password-confirmation">Confirmer le mot de passe</label><input id="reset-password-confirmation" type="password" name="password_confirmation" autocomplete="new-password" placeholder="Répétez le nouveau mot de passe" required minlength="8"></div>
                         <?php $button = ['label' => 'Enregistrer le nouveau mot de passe', 'variant' => 'primary', 'type' => 'submit', 'icon' => 'check']; ?>
                         <?php require dirname(__DIR__) . '/components/button.php'; ?>
                     </form>

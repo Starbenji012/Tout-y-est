@@ -69,24 +69,30 @@ $productCardBuyNowEnabled = $productCardAuthenticated && $productCardAvailable;
             <?php endif; ?>
         </div>
         <?php $promotionProduct = $product; require __DIR__ . '/promotion-expiry.php'; ?>
-
-        <?php
-        $button = [
-            'label' => $productIsVariable ? 'Choisir les options' : 'Ajouter au panier',
-            'variant' => 'primary',
-            'icon' => $productIsVariable ? 'list-filter' : 'shopping-cart',
-            'iconPosition' => 'start',
-            'class' => 'product-card__add',
-            'attributes' => [
-                'data-product-action' => $productIsVariable ? 'quick-view' : 'cart',
-                'data-product-name' => $productName,
-                'disabled' => !$productIsVariable && (int) ($product['stock'] ?? 0) === 0,
-            ],
-        ];
-        require __DIR__ . '/button.php';
-        ?>
+        <?php if ($productCardContext === 'promotions' && !empty($product['discount']) && !empty($product['promotionEndsAtIso'])): ?>
+            <?php $promotionCardName = trim((string) ($product['promotionName'] ?? '')); ?>
+            <p class="product-card__campaign-label"><?= htmlspecialchars($promotionCardName !== '' ? $promotionCardName : 'Promotion en cours', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?> · <?= htmlspecialchars(str_replace('.', ',', (string) $product['discount']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?> %</p>
+            <p class="promotion-countdown product-card__promotion-countdown" data-promotion-countdown data-promotion-end="<?= htmlspecialchars((string) $product['promotionEndsAtIso'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-promotion-server-now="<?= htmlspecialchars((string) ($product['promotionServerNowIso'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" aria-label="Fin de la promotion<?= $promotionCardName !== '' ? ' ' . htmlspecialchars($promotionCardName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : '' ?>" hidden>Se termine dans <span data-promotion-countdown-value></span></p>
+            <?php unset($promotionCardName); ?>
+        <?php endif; ?>
 
         <div class="product-card__purchase-actions">
+            <?php
+            $button = [
+                'label' => $productIsVariable ? 'Choisir les options' : 'Ajouter au panier',
+                'variant' => 'primary',
+                'icon' => $productIsVariable ? 'list-filter' : 'shopping-cart',
+                'iconPosition' => 'start',
+                'class' => 'product-card__add',
+                'href' => $productIsVariable ? $productUrl : null,
+                'attributes' => [
+                    'data-product-action' => $productIsVariable ? 'quick-view' : 'cart',
+                    'data-product-name' => $productName,
+                    'disabled' => !$productIsVariable && (int) ($product['stock'] ?? 0) === 0,
+                ],
+            ];
+            require __DIR__ . '/button.php';
+            ?>
             <?php
             $button = [
                 'label' => 'Acheter maintenant',

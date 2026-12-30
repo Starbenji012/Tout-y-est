@@ -47,6 +47,7 @@ final class ProductController extends Controller
     /** Affiche uniquement les produits actuellement en promotion. */
     public function promotions(): void
     {
+        $products = $this->productService->getPromotions();
         $this->render('shop/promotions', [
             'title' => 'Promotions | Tout y est',
             'metaDescription' => 'Découvrez les promotions disponibles chez Tout y est.',
@@ -54,7 +55,8 @@ final class ProductController extends Controller
             'pageLibraries' => ['gsap', 'sweetalert2'],
             'pageStyles' => ['/assets/css/product-section.css', '/assets/css/shop.css'],
             'pageScripts' => ['/assets/js/product-section.js'],
-            'products' => $this->productService->getPromotions(),
+            'products' => $products,
+            'promotionCampaigns' => $this->productService->effectivePromotionCampaigns($products),
         ]);
     }
 

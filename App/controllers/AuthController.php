@@ -177,7 +177,7 @@ final class AuthController extends Controller
             'loginRetryAfter' => (int) ($context['loginRetryAfter'] ?? 0),
             'returnTo' => $this->safeReturnPath((string) ($old['return_to'] ?? $this->request->queryParameters()['return'] ?? '')),
             'resetSuccess' => ($this->request->queryParameters()['reset'] ?? '') === 'success',
-        ]);
+        ], 'auth');
     }
 
     /** Présente un message clair lorsque trop de tentatives ont été effectuées. */

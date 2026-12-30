@@ -27,7 +27,7 @@ try {
     $db->exec("INSERT INTO variante_produit (id_produit,sku,prix_reference,devise_reference,stock,statut) VALUES (1,'TEST-IMAGE',20,'USD',10,'actif')");
     $model = new App\Models\Product($db);
     $service = new App\Services\ProductService($model);
-    $fallback = '/assets/images/branding/logo-square.png';
+    $fallback = '/assets/images/logo/nouveau_logo.jpeg';
     $assert($service->findProduct(1)['image'] === $fallback, 'Sans image : fallback.');
     $db->exec("INSERT INTO image_produit (id_produit,chemin,ordre_affichage) VALUES (1,'/assets/images/products/watch.jpg',2)");
     $assert($service->findProduct(1)['image'] === '/assets/images/products/watch.jpg', 'Une image réelle.');

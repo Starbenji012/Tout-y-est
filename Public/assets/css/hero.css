@@ -42,7 +42,7 @@
   position: relative;
   isolation: isolate;
   display: flex;
-  min-height: clamp(28rem, 40vw, 32rem);
+  min-height: clamp(25rem, 34vw, 29rem);
   height: 100%;
   align-items: center;
   padding: clamp(2rem, 5vw, 4rem);
@@ -107,9 +107,9 @@
 .hero-title {
   display: grid;
   max-width: 20ch;
-  margin-top: var(--space-5);
+  margin-top: var(--spacing-md);
   color: var(--brand-gray-50);
-  font-size: clamp(2.5rem, 4.5vw, 4rem);
+  font-size: clamp(2rem, 3.6vw, 3.125rem);
   line-height: 1.02;
   letter-spacing: -0.055em;
 }
@@ -126,7 +126,7 @@
 
 .hero-description {
   max-width: 39rem;
-  margin-top: var(--space-5);
+  margin-top: var(--spacing-md);
   color: var(--brand-gray-300);
   font-size: var(--font-size-lg);
   line-height: var(--line-height-base);
@@ -135,7 +135,7 @@
 .hero-buttons {
   display: flex;
   gap: var(--space-3);
-  margin-top: var(--space-6);
+  margin-top: var(--spacing-lg);
   flex-wrap: wrap;
 }
 
@@ -356,12 +356,12 @@
 
 @media (max-width: 64rem) {
   .hero-slide__layout {
-    min-height: 32rem;
-    padding-inline: var(--space-6);
+    min-height: 28rem;
+    padding-inline: var(--spacing-xl);
   }
 
   .hero-title {
-    font-size: clamp(2.375rem, 6vw, 3.75rem);
+    font-size: clamp(2rem, 5vw, 3rem);
   }
 
   .hero-description {
@@ -372,10 +372,10 @@
 
 @media (max-width: 48rem) {
   .hero-slide__layout {
-    min-height: 34rem;
+    min-height: 26rem;
     align-items: flex-end;
-    padding: var(--space-6);
-    padding-bottom: 5.75rem;
+    padding: var(--spacing-lg);
+    padding-bottom: 4.75rem;
   }
 
   .hero-slide__layout::before {
@@ -406,7 +406,7 @@
 
   .hero-title {
     max-width: 13ch;
-    font-size: clamp(2.25rem, 10vw, 3.25rem);
+    font-size: clamp(1.875rem, 7vw, 2.5rem);
   }
 
   .hero-product-image--collection {
@@ -424,13 +424,13 @@
 
 @media (max-width: 30rem) {
   .hero-slide__layout {
-    min-height: 37rem;
-    padding-inline: var(--space-4);
+    min-height: 24rem;
+    padding-inline: var(--spacing-md);
   }
 
   .hero-title {
-    margin-top: var(--space-4);
-    font-size: clamp(2rem, 10vw, 2.75rem);
+    margin-top: var(--spacing-sm);
+    font-size: clamp(1.75rem, 7.5vw, 2.2rem);
   }
 
   .hero-description {

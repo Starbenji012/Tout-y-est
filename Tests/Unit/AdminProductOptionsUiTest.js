@@ -104,8 +104,11 @@ assert.ok(css.includes('@media(max-width:48rem)') && css.includes('minmax(0,1fr)
 assert.ok(css.includes('@media(min-width:64rem)') && css.includes('grid-template-columns:repeat(2,minmax(0,1fr))'));
 assert.ok(css.includes('flex:1 0 100%') && !css.includes('minmax(0,1fr) auto auto'), 'Les boutons ne compriment plus les champs');
 const shared = fs.readFileSync(path.join(root, 'Public/assets/css/ui-components.css'), 'utf8');
-assert.ok(shared.includes('.ui-scope') && shared.includes('::file-selector-button') && shared.includes('.btn-danger'));
-assert.ok(shared.includes(':focus-visible') && shared.includes(':disabled') && shared.includes('[aria-busy=true]') && shared.includes('prefers-reduced-motion'));
+const globalCss = fs.readFileSync(path.join(root, 'Public/assets/css/global.css'), 'utf8');
+assert.ok(shared.includes('.ui-scope'));
+assert.ok(globalCss.includes('input[type="file"]::file-selector-button') && globalCss.includes('.btn-danger'));
+assert.ok(globalCss.includes(':focus-visible') && globalCss.includes(':disabled'));
+assert.ok(shared.includes('[aria-busy="true"]') && shared.includes('prefers-reduced-motion'));
 assert.ok(!shared.includes('!important') && !css.includes('!important'));
 const formView = fs.readFileSync(path.join(root, 'App/views/admin/product-form.php'), 'utf8');
 assert.ok(formView.includes('admin-products ui-scope') && formView.includes('btn btn-danger'));
