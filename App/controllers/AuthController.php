@@ -61,11 +61,21 @@ final class AuthController extends Controller
         }
 
         $mode = ($input['mode'] ?? '') === 'register' ? 'register' : 'login';
-        $throttle = $this->loginThrottleService->status();
+        $email = strtolower(trim((string) ($input['email'] ?? '')));
+        $clientIp = $this->clientIp();
+        $throttle = ['available' => true, 'count' => 0, 'showHelp' => false, 'blocked' => false, 'retryAfter' => 0];
 
-        if ($mode === 'login' && $throttle['blocked']) {
-            $this->renderThrottleResponse($input, $throttle);
-            return;
+        if ($mode === 'login') {
+            $throttle = $this->loginThrottleService->status($email, $clientIp);
+            if (!$throttle['available']) {
+                http_response_code(503);
+                $this->renderPage(['La connexion au compte est temporairement indisponible.']);
+                return;
+            }
+            if ($throttle['blocked']) {
+                $this->renderThrottleResponse($input, $throttle);
+                return;
+            }
         }
 
         $result = $mode === 'register'
@@ -74,7 +84,12 @@ final class AuthController extends Controller
 
         if (!$result['success']) {
             if ($mode === 'login' && ($result['reason'] ?? '') === 'invalid_credentials') {
-                $throttle = $this->loginThrottleService->recordFailure();
+                $throttle = $this->loginThrottleService->recordFailure($email, $clientIp);
+                if (!$throttle['available']) {
+                    http_response_code(503);
+                    $this->renderPage(['La connexion au compte est temporairement indisponible.']);
+                    return;
+                }
             }
 
             if ($mode === 'login' && $throttle['blocked']) {
@@ -98,11 +113,13 @@ final class AuthController extends Controller
         }
 
         if ($mode === 'login') {
-            $this->loginThrottleService->clear();
+            $this->loginThrottleService->clear($email);
         }
 
         Session::regenerate();
         CsrfMiddleware::refresh();
+        // Une connexion ordinaire ne prolonge jamais une autorisation Admin antérieure.
+        Session::remove(\App\Services\AdminAccessService::AUTHORIZATION_SESSION_KEY);
         Session::set('user', $result['user']);
 
         if ($mode === 'register') {
@@ -206,5 +223,11 @@ final class AuthController extends Controller
         if ($checkoutPath !== null) return $checkoutPath;
         if (in_array($path, ['/favoris', '/panier', '/boutique', '/checkout'], true)) return $path;
         return \App\Services\AdminNavigation::safeReturn($path);
+    }
+
+    /** N'utilise pas les en-têtes proxy non fiables pour la portée IP du limiteur. */
+    private function clientIp(): string
+    {
+        return (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
     }
 }

@@ -14,7 +14,8 @@ if(($argv[1]??'')==='worker'){
     App\Core\Session::start();
     $case=$argv[3]??'valid';
     putenv('DELIVERY_WORKFLOW_MODE='.(str_starts_with($case,'manual-')?'manual':'courier'));
-    App\Core\Session::set('user',['id'=>in_array($case,['client','tour-client'],true)?2:1]);
+    $sessionUserId=in_array($case,['client','tour-client'],true)?2:1;
+    App\Core\Session::set('user',['id'=>$sessionUserId,'role'=>$sessionUserId===2?'client':'admin','authSessionVersion'=>1]);
     $_SERVER['REQUEST_METHOD']='POST';
     $_SERVER['REQUEST_URI']='/api/admin/commandes/preparer';
     $_SERVER['HTTP_ACCEPT']='application/json';
@@ -33,7 +34,8 @@ if(($argv[1]??'')==='worker'){
         }
     }
     if(str_starts_with($case,'remit-')){
-        App\Core\Session::set('user',['id'=>$case==='remit-client'?2:1]);
+        $sessionUserId=$case==='remit-client'?2:1;
+        App\Core\Session::set('user',['id'=>$sessionUserId,'role'=>$sessionUserId===2?'client':'admin','authSessionVersion'=>1]);
         $_SERVER['REQUEST_URI']='/admin/remises-cash/confirmer';$_SERVER['REQUEST_METHOD']='POST';
         $_POST=['tournee'=>'1','mode'=>'exact','_token'=>$case==='remit-csrf'?'invalid':App\Middleware\CsrfMiddleware::token()];
         if($case==='remit-forged')$_POST['montants']=['USD'=>'0.01'];

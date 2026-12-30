@@ -236,6 +236,78 @@
 .account-invalid-link__actions .btn { white-space:normal; text-align:center; }
 @media(max-width:40rem) { .account-invalid-link__actions { flex-direction:column; } .account-invalid-link__actions .btn { width:100%; } }
 
+/* La confirmation Admin est volontairement plus étroite que les formulaires de compte complets. */
+.account-access--reauthentication {
+  min-height: auto;
+  padding-block: clamp(var(--spacing-lg), 4vh, var(--spacing-xxl));
+}
+
+.account-access--reauthentication .account-access__container {
+  width: min(calc(100% - var(--container-padding) - var(--container-padding)), 28.75rem);
+  max-width: 28.75rem;
+}
+
+.account-panel--reauthentication {
+  gap: var(--spacing-md);
+  padding-block: var(--spacing-lg);
+}
+
+.account-panel__heading--reauthentication {
+  justify-items: center;
+  gap: var(--spacing-xs);
+  padding: 0 var(--spacing-lg);
+  text-align: center;
+}
+
+.account-panel__heading--reauthentication .account-dashboard__eyebrow,
+.account-panel__heading--reauthentication h1,
+.account-panel__heading--reauthentication p {
+  margin: 0;
+}
+
+.account-panel__heading--reauthentication p:last-child {
+  max-width: 30rem;
+}
+
+.account-reauthentication__alert {
+  margin-inline: var(--spacing-lg);
+  border-color: var(--color-error);
+  background: color-mix(in srgb, var(--color-error) 7%, var(--color-surface));
+}
+
+.account-form--reauthentication {
+  gap: var(--spacing-sm);
+  padding: 0 var(--spacing-lg);
+}
+
+.account-form--reauthentication label {
+  justify-self: start;
+  text-align: start;
+}
+
+.account-reauthentication__actions {
+  display: grid;
+  justify-items: center;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-xs);
+}
+
+.account-reauthentication__actions .btn {
+  width: min(100%, 22rem);
+  min-height: var(--control-height);
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+}
+
+@media (max-width: 40rem) {
+  .account-panel--reauthentication { gap: var(--spacing-md); }
+  .account-panel__heading--reauthentication,
+  .account-form--reauthentication { padding-inline: var(--spacing-md); }
+  .account-reauthentication__alert { margin-inline: var(--spacing-md); }
+  .account-reauthentication__actions .btn { width: 100%; }
+}
+
 .account-panel__heading {
   display: grid;
   gap: var(--spacing-sm);

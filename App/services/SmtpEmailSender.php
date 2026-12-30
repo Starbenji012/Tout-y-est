@@ -68,7 +68,7 @@ final class SmtpEmailSender implements EmailSender, PasswordResetSender, OrderNo
             $name,
             'Réinitialisation de votre mot de passe',
             "Bonjour {$name},\n\n"
-                . "Choisissez un nouveau mot de passe en ouvrant ce lien valable 60 minutes :\n"
+                . "Choisissez un nouveau mot de passe en ouvrant ce lien valable 15 minutes :\n"
                 . $resetUrl
                 . "\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez ce message.",
             'PASSWORD_RESET_MAIL_SEND_FAILED',

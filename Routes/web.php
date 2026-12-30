@@ -52,6 +52,8 @@ $adminPromotionController = new \App\Controllers\Admin\PromotionController($admi
 /** @var \App\Services\AdminProductVariantService|null $adminProductVariantService */
 $adminProductController = new \App\Controllers\Admin\ProductController($adminProductReadService,$request,$adminProductWriteService,$adminProductImageService??null,$adminProductVariantService??null,$productPhotoPreparation??null);
 return [
+    '/administration/acces' => [$adminAuthorizationController, 'index'],
+    '/administration/quitter' => [$adminAuthorizationController, 'leave'],
     '/admin/produits' => [$adminProductController,'index'],
     '/admin/produit/ajouter' => [$adminProductController,'create'],
     '/admin/produit' => [$adminProductController,'edit'],

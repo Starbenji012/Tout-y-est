@@ -8,7 +8,7 @@ if($config['database']!=='tout_y_est'||!in_array($config['host'],['localhost','1
 $connect=static fn(string $name):PDO=>new PDO('mysql:host='.$config['host'].';port='.$config['port'].';dbname='.$name.';charset=utf8mb4',$config['username'],$config['password'],$config['options']);
 if(($argv[1]??'')==='http') {
     $name=$argv[2]??'';if(!preg_match('/^tout_y_est_options_ui_test_[a-f0-9]{16}$/D',$name))throw new RuntimeException('Base HTTP refusée');
-    putenv('DB_DATABASE='.$name);App\Core\Session::start();App\Core\Session::set('user',['id'=>(int)$argv[3]]);
+    putenv('DB_DATABASE='.$name);App\Core\Session::start();$userId=(int)$argv[3];App\Core\Session::set('user',['id'=>$userId,'role'=>$userId===2?'client':'admin','authSessionVersion'=>1]);
     $_SERVER['REQUEST_METHOD']=$argv[4];$_SERVER['REQUEST_URI']=$argv[5];$input=json_decode(base64_decode($argv[6]),true,512,JSON_THROW_ON_ERROR);
     $_GET=$_SERVER['REQUEST_METHOD']==='GET'?$input:[];$_POST=$_SERVER['REQUEST_METHOD']==='POST'?$input:[];
     if($_SERVER['REQUEST_METHOD']==='POST')$_POST['_token']=($argv[7]??'')==='bad'?'bad':App\Middleware\CsrfMiddleware::token();
@@ -50,7 +50,7 @@ try {
     $html=$http(1,'POST','/admin/produits/versions',array_replace($base,['options'=>$large,'action'=>'preview']),422);$assert(str_contains($html,'plus de 100 combinaisons')&&!str_contains($html,'class="admin-product-options__candidate"'),'Pas de rendu massif');
     $http(1,'POST','/admin/produits/versions',$base+['action'=>'preview'],419,'bad');
     $http(2,'POST','/admin/produits/versions',$base+['action'=>'preview'],403);
-    $http(3,'POST','/admin/produits/versions',$base+['action'=>'preview'],403);
+    $http(3,'POST','/admin/produits/versions',$base+['action'=>'preview'],303);
     $http(1,'GET','/admin/produits/versions',[],405);
     $http(1,'POST','/admin/produits/versions',$base+['action'=>'configure','selected'=>['1:1|2:1'],'reuse'=>'1:1|2:1','stock'=>'100'],422);
     $http(1,'POST','/admin/produits/versions',$base+['action'=>'configure','selected'=>['99:1'],'reuse'=>'99:1'],422);

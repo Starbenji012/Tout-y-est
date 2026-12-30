@@ -29,7 +29,7 @@ $sender=new class implements App\Contracts\EmailSender {
     public function sendVerification(string $email,string $name,string $token):bool{$this->token=$token;return true;}
 };
 $verification=new App\Services\EmailVerificationService(new App\Models\User($db),$sender);
-$controller=new App\Controllers\AuthController(new App\Services\AuthService(new App\Models\User($db),$verification),new App\Core\Request(),new App\Services\LoginThrottleService(),new App\Services\CartService($products,$cart),new App\Services\FavoriteService($products));
+$controller=new App\Controllers\AuthController(new App\Services\AuthService(new App\Models\User($db),$verification),new App\Core\Request(),new App\Services\LoginThrottleService(new App\Services\AuthRateLimiter($db)),new App\Services\CartService($products,$cart),new App\Services\FavoriteService($products));
 $_SERVER['REQUEST_METHOD']='POST';
 $_POST=['mode'=>$mode,'email'=>$mode==='login'?'test@example.invalid':'register@example.invalid','password'=>$password,'password_confirmation'=>$password,'nom'=>'TEST','prenom'=>'Alice','telephone'=>'+243812345678','_token'=>$token,'return_to'=>'/checkout?context='.$id,'cart_items'=>'1:9'];
 register_shutdown_function(static function()use($db,$before,$assert,$id,$key,$selection,$token,$oldSession,$mode,$sender,$verification):void{

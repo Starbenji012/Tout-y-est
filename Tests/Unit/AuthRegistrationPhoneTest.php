@@ -26,6 +26,7 @@ $database->exec(
         mot_de_passe VARCHAR(255) NOT NULL,
         role VARCHAR(20) NOT NULL,
         statut VARCHAR(20) NOT NULL,
+        auth_session_version BIGINT UNSIGNED NOT NULL DEFAULT 1,
         date_creation DATETIME NOT NULL,
         email_verified_at DATETIME NULL
     )',

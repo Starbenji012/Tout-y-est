@@ -33,4 +33,5 @@ return [
         && filter_var($environment('CATALOG_DEMO_ENABLED', 'false'), FILTER_VALIDATE_BOOLEAN),
     'contact_email' => $environment('CONTACT_EMAIL', $environment('MAIL_FROM_ADDRESS')),
     'contact_whatsapp' => $environment('CONTACT_WHATSAPP'),
+    'auth_rate_limit_key' => $environment('AUTH_RATE_LIMIT_KEY'),
 ];

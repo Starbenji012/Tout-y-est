@@ -19,6 +19,7 @@ final class User
     {
         $statement = $this->database->prepare(
             'SELECT id_utilisateur, nom, prenom, email, telephone, mot_de_passe, role, statut,
+                    auth_session_version,
                     email_verified_at
              FROM utilisateur
              WHERE email = :email
@@ -34,6 +35,14 @@ final class User
     public function findAccessState(int $userId, bool $lock = false): ?array
     {
         $statement = $this->database->prepare('SELECT role, statut FROM utilisateur WHERE id_utilisateur = ?' . ($lock ? ' LOCK IN SHARE MODE' : ''));
+        $statement->execute([$userId]);
+        return $statement->fetch() ?: null;
+    }
+
+    /** Relit le marqueur serveur qui révoque toutes les sessions anciennes d'un compte. */
+    public function findSessionState(int $userId, bool $lock = false): ?array
+    {
+        $statement = $this->database->prepare('SELECT auth_session_version, role, statut FROM utilisateur WHERE id_utilisateur = ?' . ($lock ? ' LOCK IN SHARE MODE' : ''));
         $statement->execute([$userId]);
         return $statement->fetch() ?: null;
     }
@@ -57,13 +66,26 @@ final class User
     public function updatePassword(int $userId, string $passwordHash): bool
     {
         $statement = $this->database->prepare(
-            'UPDATE utilisateur SET mot_de_passe = :password_hash WHERE id_utilisateur = :user_id',
+            'UPDATE utilisateur
+             SET mot_de_passe = :password_hash,
+                 auth_session_version = auth_session_version + 1
+             WHERE id_utilisateur = :user_id',
         );
         $statement->execute([
             'password_hash' => $passwordHash,
             'user_id' => $userId,
         ]);
 
+        return $statement->rowCount() === 1;
+    }
+
+    /** Invalide atomiquement tous les identifiants de session émis avant cet instant. */
+    public function revokeAllSessions(int $userId): bool
+    {
+        $statement = $this->database->prepare(
+            'UPDATE utilisateur SET auth_session_version = auth_session_version + 1 WHERE id_utilisateur = :user_id',
+        );
+        $statement->execute(['user_id' => $userId]);
         return $statement->rowCount() === 1;
     }
 

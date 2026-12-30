@@ -16,7 +16,8 @@ use Throwable;
 final class PasswordResetService
 {
     private const TOKEN_BYTES = 32;
-    private const TOKEN_LIFETIME_SECONDS = 3600;
+    private const TOKEN_LIFETIME_SECONDS = 900;
+    private const ACCOUNT_REQUEST_INTERVAL_SECONDS = 60;
 
     public function __construct(
         private readonly ?User $userModel,
@@ -24,13 +25,39 @@ final class PasswordResetService
         private readonly PasswordResetSender $emailSender,
         private readonly ?PDO $database,
         private readonly ?DateTimeImmutable $now = null,
+        private readonly ?AuthRateLimiter $rateLimiter = null,
     ) {
     }
 
     /** Répond toujours de manière générique, même si l'adresse n'existe pas. */
-    public function requestReset(string $email): array
+    public function requestReset(string $email, string $clientIp = 'unknown'): array
     {
         $email = strtolower(trim($email));
+
+        // Le quota IP s'applique aussi aux adresses inconnues ou mal formées; le quota compte
+        // s'ajoute pour les adresses valides, sans changer la réponse publique générique.
+        if ($this->rateLimiter === null) return ['status' => 'requested'];
+        $ip = filter_var($clientIp, FILTER_VALIDATE_IP) !== false ? $clientIp : 'unknown';
+        $ipGate = $this->rateLimiter->allowRequest(
+            [['scope' => 'password-reset-ip', 'subject' => $ip]],
+            3600,
+            20,
+            60,
+            3600,
+        );
+        if (!$ipGate['available'] || !$ipGate['allowed']) return ['status' => 'requested'];
+
+        if (strlen($email) <= 254 && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $accountGate = $this->rateLimiter->allowRequest(
+                [['scope' => 'password-reset-account', 'subject' => $email]],
+                3600,
+                3,
+                60,
+                3600,
+                self::ACCOUNT_REQUEST_INTERVAL_SECONDS,
+            );
+            if (!$accountGate['available'] || !$accountGate['allowed']) return ['status' => 'requested'];
+        }
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)
             || $this->userModel === null
@@ -94,7 +121,7 @@ final class PasswordResetService
             return ['status' => 'invalid'];
         }
 
-        return $expiresAt < $this->currentTime()
+        return $expiresAt <= $this->currentTime()
             ? ['status' => 'expired']
             : ['status' => 'valid'];
     }
@@ -133,7 +160,7 @@ final class PasswordResetService
             return ['status' => 'invalid'];
         }
 
-        if ($expiresAt < $this->currentTime()) {
+        if ($expiresAt <= $this->currentTime()) {
             return ['status' => 'expired'];
         }
 

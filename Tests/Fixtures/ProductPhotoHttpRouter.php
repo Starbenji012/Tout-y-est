@@ -6,7 +6,7 @@ if(PHP_SAPI!=='cli-server'||!is_string($name)||!preg_match('/^tout_y_est_photo_h
 $root=dirname(__DIR__,2);
 require_once $root.'/App/core/Session.php';
 ini_set('session.save_path',getenv('TYE_PHOTO_TEST_SESSION'));
-App\Core\Session::start();App\Core\Session::set('user',['id'=>1]);
+App\Core\Session::start();App\Core\Session::set('user',['id'=>1,'authSessionVersion'=>1]);
 if(parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH)==='/__fixture'){
     require_once $root.'/App/middleware/CsrfMiddleware.php';
     $c=require $root.'/Config/database.php';$db=new PDO('mysql:host='.$c['host'].';port='.$c['port'].';dbname='.$name.';charset=utf8mb4',$c['username'],$c['password'],$c['options']);

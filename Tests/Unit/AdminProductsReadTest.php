@@ -12,7 +12,7 @@ spl_autoload_register(static function(string $class)use($root):void {
 if (($argv[1]??'')==='http') {
     if (!preg_match('/^tout_y_est_products_test_[a-f0-9]{16}$/D',$argv[2]??'')) throw new RuntimeException('Base isolée requise.');
     putenv('DB_DATABASE='.$argv[2]);
-    App\Core\Session::start();App\Core\Session::set('user',['id'=>(int)$argv[3],'name'=>'TEST Admin']);
+    App\Core\Session::start();$userId=(int)$argv[3];App\Core\Session::set('user',['id'=>$userId,'name'=>'TEST Admin','role'=>$userId===2?'client':'admin','authSessionVersion'=>1]);
     $_SERVER['REQUEST_METHOD']=$argv[4]??'GET';$_SERVER['REQUEST_URI']='/admin/produits';$_GET=[];
     http_response_code(200);
     require $root.'/Public/index.php';echo '\n__HTTP='.http_response_code();exit;
@@ -84,7 +84,7 @@ try {
         $assert(substr_count($navigation,'aria-current="page"')===1&&str_contains($navigation,'href="'.$destination.'" aria-current="page"'),'Un seul onglet actif : '.$adminPage);
     }
     // Vrai bootstrap et route : aucune dépendance implicite oubliée.
-    foreach ([[1,'GET',200],[2,'GET',403],[3,'GET',403],[1,'POST',405]] as [$id,$method,$expected]) {
+    foreach ([[1,'GET',200],[2,'GET',403],[3,'GET',303],[1,'POST',405]] as [$id,$method,$expected]) {
         $process=proc_open([PHP_BINARY,__FILE__,'http',$name,(string)$id,$method],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
         fclose($pipes[0]);$output=stream_get_contents($pipes[1]);$log=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);
         $assert(proc_close($process)===0&&str_ends_with($output,'__HTTP='.$expected),'Bootstrap HTTP '.$expected.' '.substr($output,-100).' '.$log);

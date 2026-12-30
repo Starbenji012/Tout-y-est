@@ -16,6 +16,7 @@ CREATE TABLE utilisateur (
     mot_de_passe VARCHAR(255) NOT NULL,
     role VARCHAR(20) NOT NULL DEFAULT 'client',
     statut VARCHAR(20) NOT NULL DEFAULT 'actif',
+    auth_session_version BIGINT UNSIGNED NOT NULL DEFAULT 1,
     date_creation DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     email_verified_at DATETIME NULL,
     email_verification_token_hash CHAR(64) NULL,
@@ -41,6 +42,17 @@ CREATE TABLE password_reset_token (
         ON DELETE CASCADE
         ON UPDATE RESTRICT,
     INDEX idx_password_reset_token_expiration (expires_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE auth_rate_limit (
+    scope VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    subject_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    failure_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    window_started_at DATETIME NOT NULL,
+    blocked_until DATETIME NULL,
+    expires_at DATETIME NOT NULL,
+    CONSTRAINT pk_auth_rate_limit PRIMARY KEY (scope, subject_hash),
+    INDEX idx_auth_rate_limit_expiration (expires_at)
 ) ENGINE=InnoDB;
 
 CREATE TABLE categorie (

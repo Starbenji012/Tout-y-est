@@ -4,84 +4,58 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Core\Session;
-
-/** Limite les tentatives répétées de connexion dans une même session. */
+/** Politique de limitation persistante combinant l'adresse de compte et l'IP cliente. */
 final class LoginThrottleService
 {
-    private const SESSION_KEY = '_login_throttle';
     private const WINDOW_SECONDS = 600;
-    private const HELP_THRESHOLD = 3;
     private const THROTTLE_THRESHOLD = 5;
-    private const MAX_DELAY_SECONDS = 120;
+    private const BASE_DELAY_SECONDS = 30;
+    private const MAX_DELAY_SECONDS = 900;
 
-    /** Retourne l'état actuel du délai de sécurité. */
-    public function status(): array
+    public function __construct(private readonly ?AuthRateLimiter $limiter)
     {
-        $now = time();
-        $state = Session::get(self::SESSION_KEY, []);
-        $attempts = array_values(array_filter(
-            is_array($state['attempts'] ?? null) ? $state['attempts'] : [],
-            static fn (mixed $attempt): bool => is_int($attempt) && $attempt >= $now - self::WINDOW_SECONDS,
-        ));
-        $blockedUntil = max(0, (int) ($state['blocked_until'] ?? 0));
-
-        if ($blockedUntil <= $now) {
-            $blockedUntil = 0;
-        }
-
-        $this->store($attempts, $blockedUntil);
-
-        return $this->result($attempts, $blockedUntil, $now);
     }
 
-    /** Enregistre un échec et bloque temporairement si le seuil est atteint. */
-    public function recordFailure(): array
+    public function status(string $email, string $ip): array
     {
-        $status = $this->status();
-        $attempts = $status['attempts'];
-        $attempts[] = time();
-        $blockedUntil = 0;
-
-        if (count($attempts) >= self::THROTTLE_THRESHOLD) {
-            $delay = min(
-                self::MAX_DELAY_SECONDS,
-                30 * (count($attempts) - self::THROTTLE_THRESHOLD + 1),
-            );
-            $blockedUntil = time() + $delay;
-        }
-
-        $this->store($attempts, $blockedUntil);
-
-        return $this->result($attempts, $blockedUntil, time());
+        if ($this->limiter === null) return $this->unavailable();
+        $state = $this->limiter->status($this->identities($email, $ip), self::WINDOW_SECONDS, self::THROTTLE_THRESHOLD, self::BASE_DELAY_SECONDS, self::MAX_DELAY_SECONDS);
+        if (!$state['available']) return $this->unavailable();
+        return $state + ['showHelp' => $state['count'] >= 3];
     }
 
-    /** Efface le compteur après une connexion réussie. */
-    public function clear(): void
+    public function recordFailure(string $email, string $ip): array
     {
-        Session::remove(self::SESSION_KEY);
+        if ($this->limiter === null) return $this->unavailable();
+        $state = $this->limiter->recordFailure($this->identities($email, $ip), self::WINDOW_SECONDS, self::THROTTLE_THRESHOLD, self::BASE_DELAY_SECONDS, self::MAX_DELAY_SECONDS);
+        if (!$state['available']) return $this->unavailable();
+        return $state + ['showHelp' => $state['count'] >= 3];
     }
 
-    /** Sauvegarde l'état du contrôle dans la session. */
-    private function store(array $attempts, int $blockedUntil): void
+    /** Une connexion valide efface la portée compte, sans réinitialiser le budget de l'IP partagée. */
+    public function clear(string $email): void
     {
-        Session::set(self::SESSION_KEY, [
-            'attempts' => $attempts,
-            'blocked_until' => $blockedUntil,
-        ]);
+        $this->limiter?->clear([['scope' => 'login-account', 'subject' => $this->normalizeEmail($email)]]);
     }
 
-    /** Calcule une réponse simple à partir des tentatives enregistrées. */
-    private function result(array $attempts, int $blockedUntil, int $now): array
+    private function identities(string $email, string $ip): array
     {
-        $count = count($attempts);
-
+        $normalizedEmail = $this->normalizeEmail($email);
+        $normalizedIp = filter_var($ip, FILTER_VALIDATE_IP) !== false ? $ip : 'unknown';
         return [
-            'attempts' => $attempts,
-            'count' => $count,
-            'showHelp' => $count >= self::HELP_THRESHOLD,
-            'blocked' => $blockedUntil > $now,
-            'retryAfter' => max(0, $blockedUntil - $now),
+            ['scope' => 'login-account', 'subject' => $normalizedEmail !== '' ? $normalizedEmail : '[invalid-email]'],
+            ['scope' => 'login-ip', 'subject' => $normalizedIp],
         ];
+    }
+
+    private function normalizeEmail(string $email): string
+    {
+        $email = strtolower(trim($email));
+        return strlen($email) <= 254 ? $email : '[invalid-email]';
+    }
+
+    private function unavailable(): array
+    {
+        return ['available' => false, 'blocked' => true, 'retryAfter' => 0, 'count' => 0, 'showHelp' => false];
     }
 }

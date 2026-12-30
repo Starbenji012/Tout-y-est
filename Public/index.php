@@ -76,6 +76,7 @@ require_once dirname(__DIR__) . '/App/models/PaymentMethod.php';
 require_once dirname(__DIR__) . '/App/services/PaymentService.php';
 require_once dirname(__DIR__) . '/App/models/AdminOrderJournal.php';
 require_once dirname(__DIR__) . '/App/services/AdminAccessService.php';
+require_once dirname(__DIR__) . '/App/services/AuthRateLimiter.php';
 require_once dirname(__DIR__) . '/App/services/DeliveryWorkflowMode.php';
 require_once dirname(__DIR__) . '/App/models/AdminProductRead.php';
 require_once dirname(__DIR__) . '/App/models/AdminCategory.php';
@@ -95,6 +96,7 @@ require_once dirname(__DIR__) . '/App/services/AdminProductImageService.php';
 require_once dirname(__DIR__) . '/App/controllers/Admin/ProductController.php';
 require_once dirname(__DIR__) . '/App/services/AdminNavigation.php';
 require_once dirname(__DIR__) . '/App/controllers/Admin/AccessController.php';
+require_once dirname(__DIR__) . '/App/controllers/Admin/AuthorizationController.php';
 require_once dirname(__DIR__) . '/App/services/CourierAssignmentService.php';
 require_once dirname(__DIR__) . '/App/services/CourierTourService.php';
 require_once dirname(__DIR__) . '/App/controllers/CourierTourController.php';
@@ -122,6 +124,7 @@ require_once dirname(__DIR__) . '/App/models/Favorite.php';
 require_once dirname(__DIR__) . '/App/models/Product.php';
 require_once dirname(__DIR__) . '/App/models/Category.php';
 require_once dirname(__DIR__) . '/App/models/User.php';
+require_once dirname(__DIR__) . '/App/services/AuthSessionService.php';
 require_once dirname(__DIR__) . '/App/models/Setting.php';
 require_once dirname(__DIR__) . '/App/services/MoneyService.php';
 require_once dirname(__DIR__) . '/App/services/PromotionService.php';
@@ -185,6 +188,8 @@ Session::start();
 $moneyService = $moneyService ?? new MoneyService();
 $request = new Request();
 $userModel = $database instanceof PDO ? new User($database) : null;
+$authSessionService = $userModel instanceof User ? new \App\Services\AuthSessionService($userModel) : null;
+$authSessionService?->enforceCurrent();
 $adminAccess = new \App\Services\AdminAccessService($userModel);
 $adminProductReadService = $database instanceof PDO ? new \App\Services\AdminProductReadService($adminAccess,new \App\Models\AdminProductRead($database),$moneyService) : null;
 $productPhotoPreparation = $database instanceof PDO ? new \App\Services\ProductPhotoPreparation($database,$adminAccess,new \App\Services\UploadService()) : null;
@@ -194,14 +199,27 @@ $adminProductImageService = $database instanceof PDO ? new \App\Services\AdminPr
 \App\Core\Controller::configureAdminAccess($adminAccess);
 $mailConfig = require dirname(__DIR__) . '/Config/mail.php';
 $emailSender = new SmtpEmailSender($mailConfig);
+$authRateLimitKey = (string) ($appConfig['auth_rate_limit_key'] ?? '');
+$authRateLimitKeyReady = \App\Services\AuthRateLimiter::configurationIsSafe(
+    (string) ($appConfig['environment'] ?? 'production'),
+    $authRateLimitKey,
+);
+if ($database instanceof PDO && !$authRateLimitKeyReady) {
+    // Sans HMAC en production, l'identifiant prÃ©visible d'un compte ne doit pas devenir le repli persistant.
+    error_log('Authentication rate limiting unavailable: AUTH_RATE_LIMIT_KEY is missing or too short in production.');
+}
+$authRateLimiter = $database instanceof PDO && $authRateLimitKeyReady
+    ? new \App\Services\AuthRateLimiter($database, $authRateLimitKey)
+    : null;
 $orderNotificationOutbox = $database instanceof PDO
     ? new \App\Services\OrderNotificationOutbox($database, $emailSender, (string) ($mailConfig['manager_email'] ?? ''))
     : null;
 $emailVerificationService = new EmailVerificationService($userModel, $emailSender);
 $passwordResetToken = $database instanceof PDO ? new PasswordResetToken($database) : null;
-$passwordResetService = new PasswordResetService($userModel, $passwordResetToken, $emailSender, $database);
+$passwordResetService = new PasswordResetService($userModel, $passwordResetToken, $emailSender, $database, null, $authRateLimiter);
 $authService = new AuthService($userModel, $emailVerificationService);
-$loginThrottleService = new LoginThrottleService();
+$loginThrottleService = new LoginThrottleService($authRateLimiter);
+$adminAuthorizationController = new \App\Controllers\Admin\AuthorizationController($request, $adminAccess, $authService, $loginThrottleService);
 $categoryService = new CategoryService($database instanceof PDO ? new Category($database) : null, $productService);
 $cartService = new CartService(
     $productService,
@@ -247,9 +265,10 @@ $deliveryZoneService = new \App\Services\DeliveryZoneService(
 $routes = require dirname(__DIR__) . '/Routes/web.php';
 $requestPath = rtrim((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/') ?: '/';
 $route = $routes[$requestPath] ?? null;
-// Les pages HTML Admin ont un parcours d'accès commun ; les API ne sont pas redirigées.
-if ($requestPath === '/admin' || str_starts_with($requestPath,'/admin/')) {
-    if (!(new \App\Controllers\Admin\AccessController())->guard($adminAccess,(string)($_SERVER['REQUEST_URI']??'/admin/commandes'))) return;
+// Les routes HTML et API Admin passent par la même autorisation serveur avant leur contrôleur.
+if ($requestPath === '/admin' || str_starts_with($requestPath,'/admin/') || str_starts_with($requestPath,'/api/admin/')) {
+    $isAdminApi = str_starts_with($requestPath, '/api/admin/');
+    if (!(new \App\Controllers\Admin\AccessController())->guard($adminAccess,(string)($_SERVER['REQUEST_URI']??'/admin/commandes'),$isAdminApi)) return;
 }
 
 if ($route === null) {
@@ -258,4 +277,4 @@ if ($route === null) {
     return;
 }
 
-Router::dispatch($routes, $requestPath);
+Router::dispatch($routes, $requestPath, $adminAccess);

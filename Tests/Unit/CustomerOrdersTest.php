@@ -17,7 +17,7 @@ if (in_array($argv[1] ?? '', ['page-list','page-detail'], true)) {
     if(!preg_match('/^tout_y_est_customer_orders_test_[a-f0-9]{16}$/D',$target))throw new RuntimeException('Base de rendu refusée');
     putenv('DB_DATABASE='.$target);
     if (isset($argv[4])) putenv('CONTACT_WHATSAPP='.$argv[4]);
-    App\Core\Session::start();App\Core\Session::set('user',['id'=>1,'name'=>'TEST Alice','email'=>'alice@example.invalid','role'=>'client']);
+    App\Core\Session::start();App\Core\Session::set('user',['id'=>1,'name'=>'TEST Alice','email'=>'alice@example.invalid','role'=>'client','authSessionVersion'=>1]);
     $_SERVER['REQUEST_METHOD']='GET';$_SERVER['REQUEST_URI']=$argv[1]==='page-list'?'/compte/commandes':'/compte/commande';$_GET=['commande'=>(int)($argv[3]??0)];
     http_response_code(200);require $root.'/Public/index.php';echo 'HTTP_STATUS='.http_response_code();exit;
 }

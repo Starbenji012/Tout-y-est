@@ -44,7 +44,7 @@ $controller=file_get_contents($root.'/App/core/Controller.php');
 $assert(str_contains($controller,'accessForUser((int)$user[\'id\'])'),'Droits du pont relus serveur');
 $assert(str_contains($controller,'$showAdminBridge = false;')&&str_contains($controller,"\$layout === 'main'"),'Pont absent par défaut et limité au layout boutique');
 $adminAccessSource=file_get_contents($root.'/App/services/AdminAccessService.php');
-$assert(str_contains($adminAccessSource,"role'] !== 'admin'")&&str_contains($adminAccessSource,"['actif','active']"),'Seul un administrateur actif reçoit le pont');
+$assert(str_contains($adminAccessSource,'isAdministrativeRole')&&str_contains($adminAccessSource,"['actif', 'active']"),'Seul un administrateur actif reçoit le pont');
 $accessRoute=file_get_contents($root.'/App/controllers/Admin/AccessController.php');
 $assert(str_contains($accessRoute,'$access->requireCurrentAdmin()'),'Accès direct Admin toujours gardé côté serveur');
 $adminCss=file_get_contents($root.'/Public/assets/css/admin.css');
@@ -63,7 +63,8 @@ $assert(str_contains($footerCss,'@media (max-width: 64rem)')&&str_contains($foot
 $assert(str_contains($footerCss,'background: linear-gradient(120deg, #101010, var(--brand-gray-900) 62%, #141414)')&&str_contains($footerCss,'gap: 0')&&str_contains($footerCss,'color: var(--color-text-on-dark)'),'Footer anthracite, liens rapprochés et contrastés');
 $assert(str_contains($adminCss,'@media(min-width:64.01rem)')&&str_contains($adminCss,'@media(max-width:64rem)'),'Navigation Admin en sidebar desktop et navigation refluante tablette/mobile');
 $entry=file_get_contents($root.'/Public/index.php');
-$assert(str_contains($entry,"str_starts_with(\$requestPath,'/admin/')"),'Protection commune pages Admin');
+$routes=file_get_contents($root.'/Routes/web.php');
+$assert(str_contains($entry,"str_starts_with(\$requestPath,'/admin/')")&&str_contains($entry,"str_starts_with(\$requestPath,'/api/admin/')")&&str_contains($routes,"'/administration/acces'"),'Protection commune des pages et API Admin, avec parcours de réauthentification');
 $list=file_get_contents($root.'/App/views/admin/orders.php');$assert(str_contains($list,'<noscript>')&&!str_contains($list,"'label'=>'Filtrer'"),'Fallback seulement sans JS');
 App\Core\Session::start();App\Core\Session::remove('user');
 $accessController=new App\Controllers\Admin\AccessController();

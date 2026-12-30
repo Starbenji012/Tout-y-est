@@ -5,11 +5,13 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 2) . '/App/contracts/PasswordResetSender.php';
 require_once dirname(__DIR__, 2) . '/App/models/User.php';
 require_once dirname(__DIR__, 2) . '/App/models/PasswordResetToken.php';
+require_once dirname(__DIR__, 2) . '/App/services/AuthRateLimiter.php';
 require_once dirname(__DIR__, 2) . '/App/services/PasswordResetService.php';
 require_once dirname(__DIR__, 2) . '/App/services/AuthService.php';
 
 use App\Contracts\PasswordResetSender;
 use App\Models\PasswordResetToken;
+use App\Services\AuthRateLimiter;
 use App\Models\User;
 use App\Services\AuthService;
 use App\Services\PasswordResetService;
@@ -31,8 +33,20 @@ $database->exec(
         mot_de_passe VARCHAR(255) NOT NULL,
         role VARCHAR(20) NOT NULL,
         statut VARCHAR(20) NOT NULL,
+        auth_session_version BIGINT UNSIGNED NOT NULL DEFAULT 1,
         date_creation DATETIME NOT NULL,
         email_verified_at DATETIME NULL
+    )',
+);
+$database->exec(
+    'CREATE TEMPORARY TABLE auth_rate_limit (
+        scope VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+        subject_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+        failure_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+        window_started_at DATETIME NOT NULL,
+        blocked_until DATETIME NULL,
+        expires_at DATETIME NOT NULL,
+        PRIMARY KEY (scope, subject_hash)
     )',
 );
 $database->exec(
@@ -77,7 +91,8 @@ $sender = new class implements PasswordResetSender {
 $now = new DateTimeImmutable('2026-10-03 10:00:00', new DateTimeZone('+01:00'));
 $user = new User($database);
 $tokenModel = new PasswordResetToken($database);
-$service = new PasswordResetService($user, $tokenModel, $sender, $database, $now);
+$rateLimiter = new AuthRateLimiter($database, 'password-reset-isolated-test-key', $now);
+$service = new PasswordResetService($user, $tokenModel, $sender, $database, $now, $rateLimiter);
 
 try {
     $existing = $service->requestReset('alice@example.test');
@@ -96,7 +111,7 @@ try {
     if ($firstState['token_hash'] === $firstToken || $firstState['token_hash'] !== hash('sha256', $firstToken)) {
         throw new RuntimeException('Le token brut a été stocké ou son hash est incorrect.');
     }
-    if ($firstState['expires_at'] !== '2026-10-03 10:00:00') {
+    if ($firstState['expires_at'] !== '2026-10-03 09:15:00') {
         throw new RuntimeException('La normalisation UTC ou la durée de validité est incorrecte.');
     }
     if (($service->inspect($firstToken)['status'] ?? '') !== 'valid') {
@@ -106,27 +121,55 @@ try {
         throw new RuntimeException('Le token invalide a été accepté.');
     }
 
-    $database->exec("UPDATE password_reset_token SET expires_at = '2026-10-03 08:59:59' WHERE id_utilisateur = 1");
-    if (($service->inspect($firstToken)['status'] ?? '') !== 'expired') {
-        throw new RuntimeException('Le token expiré a été accepté.');
+    $immediateService = new PasswordResetService($user, $tokenModel, $sender, $database, $now, new AuthRateLimiter($database, 'password-reset-isolated-test-key', $now));
+    $immediateService->requestReset('alice@example.test', '192.0.2.40');
+    if (count($sender->tokens) !== 1) {
+        throw new RuntimeException('Le délai minimal par compte autorise une seconde demande immédiate.');
+    }
+    $beforeCooldownTime = $now->modify('+59 seconds');
+    $beforeCooldown = new PasswordResetService($user, $tokenModel, $sender, $database, $beforeCooldownTime, new AuthRateLimiter($database, 'password-reset-isolated-test-key', $beforeCooldownTime));
+    $beforeCooldown->requestReset('alice@example.test', '192.0.2.41');
+    if (count($sender->tokens) !== 1) {
+        throw new RuntimeException('Le délai minimal par compte est inférieur à 60 secondes.');
     }
 
-    $secondRequest = $service->requestReset('alice@example.test');
+    $afterCooldownTime = $now->modify('+60 seconds');
+    $secondService = new PasswordResetService($user, $tokenModel, $sender, $database, $afterCooldownTime, new AuthRateLimiter($database, 'password-reset-isolated-test-key', $afterCooldownTime));
+    $secondRequest = $secondService->requestReset('alice@example.test', '192.0.2.42');
     $secondToken = (string) ($sender->tokens[1] ?? '');
     if (($secondRequest['status'] ?? '') !== 'requested' || $secondToken === $firstToken) {
         throw new RuntimeException('Le nouveau token n a pas été généré.');
     }
-    if (($service->inspect($firstToken)['status'] ?? '') !== 'invalid') {
+    $secondState = $database->query('SELECT expires_at FROM password_reset_token WHERE id_utilisateur = 1')->fetch();
+    if (($secondState['expires_at'] ?? '') !== '2026-10-03 09:16:00') {
+        throw new RuntimeException('Le second token n expire pas après 15 minutes.');
+    }
+    $nearExpiryTime = $afterCooldownTime->modify('+14 minutes 59 seconds');
+    $nearExpiryService = new PasswordResetService($user, $tokenModel, $sender, $database, $nearExpiryTime, null);
+    if (($nearExpiryService->inspect($secondToken)['status'] ?? '') !== 'valid') {
+        throw new RuntimeException('Le lien a expiré avant 15 minutes.');
+    }
+    $atExpiryTime = $afterCooldownTime->modify('+15 minutes');
+    $atExpiryService = new PasswordResetService($user, $tokenModel, $sender, $database, $atExpiryTime, null);
+    if (($atExpiryService->inspect($secondToken)['status'] ?? '') !== 'expired'
+        || ($atExpiryService->resetPassword($secondToken, 'NouveauMot1', 'NouveauMot1')['status'] ?? '') !== 'expired'
+    ) {
+        throw new RuntimeException('Le lien reste utilisable à son heure exacte d expiration.');
+    }
+    if (($secondService->inspect($firstToken)['status'] ?? '') !== 'invalid') {
         throw new RuntimeException('L ancien token reste utilisable.');
     }
-    if (($service->resetPassword($secondToken, 'court', 'court')['status'] ?? '') !== 'validation_failed') {
+    if (($secondService->resetPassword($secondToken, 'court', 'court')['status'] ?? '') !== 'validation_failed') {
         throw new RuntimeException('Un mot de passe invalide a été accepté.');
     }
-    if (($service->resetPassword($secondToken, 'NouveauMot1', 'Different1')['status'] ?? '') !== 'validation_failed') {
+    if (($secondService->resetPassword($secondToken, 'NouveauMot1', 'Different1')['status'] ?? '') !== 'validation_failed') {
         throw new RuntimeException('Une confirmation différente a été acceptée.');
     }
-    if (($service->resetPassword($secondToken, 'NouveauMot1', 'NouveauMot1')['status'] ?? '') !== 'reset') {
+    if (($secondService->resetPassword($secondToken, 'NouveauMot1', 'NouveauMot1')['status'] ?? '') !== 'reset') {
         throw new RuntimeException('La réinitialisation a échoué.');
+    }
+    if ((int) $database->query('SELECT auth_session_version FROM utilisateur WHERE id_utilisateur = 1')->fetchColumn() !== 2) {
+        throw new RuntimeException('La réinitialisation ne révoque pas les sessions préexistantes.');
     }
     if (($service->inspect($secondToken)['status'] ?? '') !== 'invalid') {
         throw new RuntimeException('Le token consommé reste utilisable.');
@@ -151,8 +194,9 @@ try {
             return false;
         }
     };
-    $failedService = new PasswordResetService($user, $tokenModel, $failedSender, $database, $now);
-    $failedRequest = $failedService->requestReset('alice@example.test');
+    $failedRequestTime = $now->modify('+120 seconds');
+    $failedService = new PasswordResetService($user, $tokenModel, $failedSender, $database, $failedRequestTime, new AuthRateLimiter($database, 'password-reset-isolated-test-key', $failedRequestTime));
+    $failedRequest = $failedService->requestReset('alice@example.test', '192.0.2.43');
 
     if (($failedRequest['status'] ?? '') !== 'requested'
         || (int) $database->query('SELECT COUNT(*) FROM password_reset_token')->fetchColumn() !== 0

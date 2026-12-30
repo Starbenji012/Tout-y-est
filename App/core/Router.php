@@ -7,6 +7,7 @@ namespace App\Core;
 use App\Middleware\AdminMiddleware;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\GuestMiddleware;
+use App\Services\AdminAccessService;
 use RuntimeException;
 
 /** Résout les routes et exécute leurs middlewares avant le contrôleur. */
@@ -18,7 +19,7 @@ final class Router
 	}
 
 	/** Exécute la route demandée avec les middlewares déclarés par celle-ci. */
-	public static function dispatch(array $routes, string $path): void
+	public static function dispatch(array $routes, string $path, ?AdminAccessService $adminAccess = null): void
 	{
 		$route = $routes[$path] ?? null;
 
@@ -34,7 +35,7 @@ final class Router
 		};
 
 		foreach (array_reverse($middlewareNames) as $middlewareName) {
-			$middleware = self::middleware($middlewareName);
+			$middleware = self::middleware($middlewareName, $adminAccess);
 			$next = static fn () => $middleware->handle($next);
 		}
 
@@ -42,12 +43,12 @@ final class Router
 	}
 
 	/** Construit uniquement les middlewares autorisés par la configuration des routes. */
-	private static function middleware(string $name): object
+	private static function middleware(string $name, ?AdminAccessService $adminAccess): object
 	{
 		return match ($name) {
 			'auth' => new AuthMiddleware(),
 			'guest' => new GuestMiddleware(),
-			'admin' => new AdminMiddleware(),
+			'admin' => new AdminMiddleware($adminAccess),
 			default => throw new RuntimeException('Middleware introuvable.'),
 		};
 	}

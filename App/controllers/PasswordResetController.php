@@ -32,7 +32,7 @@ final class PasswordResetController extends Controller
                 return;
             }
 
-            $this->passwordResetService->requestReset((string) ($input['email'] ?? ''));
+            $this->passwordResetService->requestReset((string) ($input['email'] ?? ''), (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
             $this->renderRequest([], true);
 
             return;

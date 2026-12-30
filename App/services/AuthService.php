@@ -10,6 +10,7 @@ use PDOException;
 /** Regroupe les règles métier de connexion et d'inscription. */
 final class AuthService
 {
+    private static ?string $dummyPasswordHash = null;
     /** Reçoit le modèle utilisateur lorsqu'une base de données est disponible. */
     public function __construct(
         private readonly ?User $userModel,
@@ -41,7 +42,9 @@ final class AuthService
             return $this->failure('La connexion au compte est temporairement indisponible.', 'service_unavailable');
         }
 
-        if ($user === null || !password_verify($password, (string) $user['mot_de_passe'])) {
+        $passwordHash = is_array($user) ? (string) $user['mot_de_passe'] : self::dummyPasswordHash();
+        $passwordMatches = password_verify($password, $passwordHash);
+        if ($user === null || !$passwordMatches) {
             return $this->failure(
                 'Adresse e-mail ou mot de passe incorrect.',
                 'invalid_credentials',
@@ -50,7 +53,11 @@ final class AuthService
         }
 
         if (!in_array(strtolower((string) $user['statut']), ['actif', 'active'], true)) {
-            return $this->failure('Ce compte est actuellement indisponible.', 'account_unavailable');
+            return $this->failure(
+                'Adresse e-mail ou mot de passe incorrect.',
+                'invalid_credentials',
+                'Vérifiez votre adresse e-mail ou utilisez « Mot de passe oublié ? » si nécessaire.',
+            );
         }
 
         return ['success' => true, 'user' => $this->publicUser($user), 'errors' => []];
@@ -139,6 +146,7 @@ final class AuthService
                 'phone' => $data['telephone'],
                 'role' => 'client',
                 'emailVerified' => false,
+                'authSessionVersion' => 1,
             ],
             'errors' => [],
             'fieldErrors' => [],
@@ -232,7 +240,17 @@ final class AuthService
             'phone' => $user['telephone'] !== null ? (string) $user['telephone'] : null,
             'role' => (string) $user['role'],
             'emailVerified' => $user['email_verified_at'] !== null,
+            'authSessionVersion' => (int) ($user['auth_session_version'] ?? 1),
         ];
+    }
+
+    /** Évite un raccourci de vérification évident lorsque l'adresse ne correspond à aucun compte. */
+    private static function dummyPasswordHash(): string
+    {
+        if (self::$dummyPasswordHash === null) {
+            self::$dummyPasswordHash = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
+        }
+        return self::$dummyPasswordHash;
     }
 
     /** Uniformise les réponses d'échec retournées au contrôleur. */

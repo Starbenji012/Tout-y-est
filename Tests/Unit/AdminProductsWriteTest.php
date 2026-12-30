@@ -13,7 +13,7 @@ $build=static fn(PDO $db):App\Services\AdminProductWriteService=>new App\Service
 $input=['nom'=>'TEST Nouveau produit','description'=>'Description TEST','id_categorie'=>'1','sku'=>'','prix'=>'25.50','devise'=>'USD','stock_initial'=>'5','statut'=>'brouillon'];
 if(in_array($argv[1]??'',['worker','http'],true)) {
     $name=$argv[2]??'';if(!preg_match('/^tout_y_est_product_write_test_[a-f0-9]{16}$/D',$name))throw new RuntimeException('Base worker refusée');
-    App\Core\Session::start();App\Core\Session::set('user',['id'=>(int)($argv[3]??1),'name'=>'TEST Admin']);
+    App\Core\Session::start();$userId=(int)($argv[3]??1);App\Core\Session::set('user',['id'=>$userId,'name'=>'TEST Admin','role'=>$userId===2?'client':'admin','authSessionVersion'=>1]);
     if($argv[1]==='worker') {echo json_encode($build($connect($name))->save(array_replace($input,['nom'=>'TEST Concurrent'])));exit;}
     putenv('DB_DATABASE='.$name);$_SERVER['REQUEST_METHOD']=$argv[4];$_SERVER['REQUEST_URI']=$argv[5];
     $payload=json_decode(base64_decode($argv[6]),true,512,JSON_THROW_ON_ERROR);
@@ -105,7 +105,7 @@ try {
     $http(1,'POST','/admin/produits/enregistrer',$httpPayload,303);
     $assert($count()===[$httpBefore[0]+1,$httpBefore[1]+1],'Rejeu HTTP : un seul produit et une seule variante');
     $html=$http(1,'GET','/admin/produit',['id'=>(string)$id],200);$assert(!str_contains($html,'name="stock_initial"')&&str_contains($html,'name="id_produit"'),'Stock existant seulement en lecture');
-    $http(2,'GET','/admin/produit/ajouter',[],403);$http(3,'POST','/admin/produits/enregistrer',$input,403);
+    $http(2,'GET','/admin/produit/ajouter',[],403);$http(3,'POST','/admin/produits/enregistrer',$input,303);
     $before=$count();$http(1,'POST','/admin/produits/enregistrer',$input,419,'bad');$assert($count()===$before,'CSRF invalide sans écriture');
     $html=$http(1,'POST','/admin/produits/enregistrer',array_replace($input,['nom'=>'TEST <b>gardé</b>','prix'=>'-1']),422);
     $assert(str_contains($html,'TEST &lt;b&gt;gardé&lt;/b&gt;')&&!str_contains($html,'SQLSTATE'),'Valeurs conservées et échappées');

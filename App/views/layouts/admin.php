@@ -40,6 +40,14 @@
                     <?php $avatarName = is_array($adminUser) ? ($adminUser['name'] ?? '') : ''; $avatarSize = 'compact'; require dirname(__DIR__) . '/components/user-avatar.php'; ?>
                     <span>Mon compte</span>
                 </a>
+                <form class="admin-header__action-form" method="post" action="/administration/quitter">
+                    <input type="hidden" name="_token" value="<?= htmlspecialchars(\App\Middleware\CsrfMiddleware::token(), ENT_QUOTES, 'UTF-8') ?>">
+                    <button class="admin-header__utility-button" type="submit"><i data-lucide="panel-left-close" aria-hidden="true"></i><span>Quitter l’administration</span></button>
+                </form>
+                <form class="admin-header__action-form" method="post" action="/deconnexion">
+                    <input type="hidden" name="_token" value="<?= htmlspecialchars(\App\Middleware\CsrfMiddleware::token(), ENT_QUOTES, 'UTF-8') ?>">
+                    <button class="admin-header__utility-button" type="submit"><i data-lucide="log-out" aria-hidden="true"></i><span>Se déconnecter</span></button>
+                </form>
                 </div>
             </nav>
         </div>
