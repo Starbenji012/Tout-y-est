@@ -18,7 +18,7 @@ final class AdminProductImageService
 {
     private readonly string $storage;
     public function __construct(private readonly PDO $database,private readonly AdminAccessService $access,
-        private readonly ProductImage $images,private readonly UploadService $processor,?string $storage=null)
+        private readonly ProductImage $images,private readonly UploadService $processor,?string $storage=null,private readonly ?AdminActivityLogger $activity=null)
     {
         // Injection serveur réservée aux tests isolés, jamais une valeur de formulaire.
         $this->storage=$storage??dirname(__DIR__,2).'/Public/uploads/products';
@@ -50,7 +50,7 @@ final class AdminProductImageService
         try {
         $this->database->beginTransaction();
         try {
-            $this->access->requireCurrentAdmin(true);
+            $actor=$this->access->requireCurrentAdmin(true);$actorRole=$this->access->currentAdminIdentity(true)['role'];
             $query=$this->database->prepare('SELECT statut FROM produit WHERE id_produit=? FOR UPDATE');
             $query->execute([$product]);$status=$query->fetchColumn();
             if($status===false)throw new DomainException('Produit introuvable.',404);
@@ -75,6 +75,8 @@ final class AdminProductImageService
             // Répare aussi les anciennes galeries non vides sans principale.
             if($ids!==[]&&!array_filter($rows,static fn(array $row):bool=>(int)$row['image_principale']===1))$this->images->primary($product,$ids[0]);
             $this->images->order($product,$ids);
+            $event=match($action){'primary'=>'product_image_primary','up','down'=>'product_image_reordered',default=>'product_image_deleted'};
+            $this->activity?->record($actor,$actorRole,$event,'product',$product,match($action){'primary'=>'Photo principale modifiée.','up','down'=>'Ordre des photos modifié.',default=>'Photo retirée de la galerie.'});
             $this->database->commit();
         } catch(Throwable $error) {
             if($this->database->inTransaction())$this->database->rollBack();
@@ -122,7 +124,7 @@ final class AdminProductImageService
         try {
         $this->database->beginTransaction();
         try {
-            $this->access->requireCurrentAdmin(true);
+            $actor=$this->access->requireCurrentAdmin(true);$actorRole=$this->access->currentAdminIdentity(true)['role'];
             $query=$this->database->prepare('SELECT id_produit FROM produit WHERE id_produit=? FOR UPDATE');
             $query->execute([$product]);
             if (!$query->fetchColumn()) throw new DomainException('Produit introuvable.',404);
@@ -150,6 +152,7 @@ final class AdminProductImageService
                 } finally {if (is_resource($input))fclose($input);fclose($destination);}
             }
             $this->images->insert($product,'uploads/products/'.$opaque.'-large.webp',$order,$rows===[]);
+            $this->activity?->record($actor,$actorRole,'product_image_added','product',$product,'Photo produit ajoutée à la galerie.');
             $this->database->commit();
         } catch (Throwable $error) {
             if ($this->database->inTransaction())$this->database->rollBack();

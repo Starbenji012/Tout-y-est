@@ -13,6 +13,7 @@ $showLoginHelp = (bool) ($showLoginHelp ?? false);
 $loginRetryAfter = max(0, (int) ($loginRetryAfter ?? 0));
 $returnTo = isset($returnTo) && is_string($returnTo) ? $returnTo : '';
 $resetSuccess = (bool) ($resetSuccess ?? false);
+$invitationAccepted = (bool) ($invitationAccepted ?? false);
 ?>
 
 <section class="account-access" aria-label="Connexion et inscription" data-auth-view data-active-mode="<?= $activeMode ?>">
@@ -38,6 +39,13 @@ $resetSuccess = (bool) ($resetSuccess ?? false);
             <div class="account-alert account-alert--success" role="status" data-motion="section">
                 <i data-lucide="badge-check" aria-hidden="true"></i>
                 <div><strong>Mot de passe mis à jour</strong><p>Vous pouvez maintenant vous connecter avec votre nouveau mot de passe.</p></div>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($invitationAccepted ?? false): ?>
+            <div class="account-alert account-alert--success" role="status" data-motion="section">
+                <i data-lucide="badge-check" aria-hidden="true"></i>
+                <div><strong>Votre compte administrateur est activé</strong><p>Connectez-vous avec le mot de passe que vous venez de choisir.</p></div>
             </div>
         <?php endif; ?>
 

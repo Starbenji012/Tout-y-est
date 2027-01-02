@@ -5,20 +5,23 @@ namespace App\Services;
 
 use App\Models\DeliveryZone;
 use App\Models\User;
+use PDO;
 use InvalidArgumentException;
 use PDOException;
+use Throwable;
 
 require_once __DIR__ . '/AdminAccessService.php';
 
 /** Valide les droits et les données sans inventer de zones ni de tarifs. */
 final class DeliveryZoneService
 {
-    public function __construct(private readonly ?User $users, private readonly ?DeliveryZone $zones, private readonly MoneyService $money) {}
+    public function __construct(private readonly ?User $users, private readonly ?DeliveryZone $zones, private readonly MoneyService $money, private readonly ?AdminAccessService $adminAccess = null, private readonly ?AdminActivityLogger $activity = null, private readonly ?PDO $database = null) {}
 
     public function access(int $userId): array
     {
         if ($userId < 1) return ['error' => 'Connectez-vous avec un compte administrateur.', 'status' => 401];
         if ($this->users === null || $this->zones === null) return ['error' => 'Administration indisponible.', 'status' => 503];
+        if($this->adminAccess!==null){try{$this->adminAccess->requireCurrentAdmin();return ['success'=>true];}catch(\DomainException $error){return ['error'=>$error->getMessage(),'status'=>$error->getCode()?:503];}}
         return (new AdminAccessService($this->users))->accessForUser($userId);
     }
 
@@ -53,7 +56,16 @@ final class DeliveryZoneService
         try { $fees = $this->money->decimal($this->money->minor(str_replace(',', '.', $fees))); }
         catch (InvalidArgumentException) { $errors['frais_reference'] = 'Indiquez un montant USD positif ou nul, avec au maximum deux décimales.'; }
         if ($errors !== []) return ['error' => 'Vérifiez les informations de la zone.', 'errors' => $errors, 'status' => 422];
-        try { $id = $this->zones->save($id ?: null, $name, $fees, $status); }
+        try {
+            $save=function()use($id,$name,$fees,$status):int{
+                $actor=$this->adminAccess?->requireCurrentAdmin(true);$role=$this->adminAccess?->currentAdminIdentity(true)['role']??'admin';
+                $saved=$this->zones->save($id?:null,$name,$fees,$status);
+                $this->activity?->record($actor,$role,$id>0?'delivery_zone_updated':'delivery_zone_created','delivery_zone',$saved,'Zone de livraison et tarif enregistrés.');
+                return $saved;
+            };
+            if($this->database!==null){if($this->database->inTransaction())throw new \LogicException('La gestion des zones doit posséder sa transaction.');$this->database->beginTransaction();try{$id=$save();$this->database->commit();}catch(Throwable $error){if($this->database->inTransaction())$this->database->rollBack();throw $error;}}
+            else $id=$save();
+        }
         catch (PDOException $error) {
             if (($error->errorInfo[1] ?? 0) === 1062) return ['error' => 'Ce nom de zone est déjà utilisé.', 'errors' => ['nom' => 'Choisissez un nom distinct.'], 'status' => 422];
             throw $error;

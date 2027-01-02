@@ -7,6 +7,7 @@ require_once $root . '/vendor/autoload.php';
 require_once $root . '/App/contracts/EmailSender.php';
 require_once $root . '/App/contracts/OrderNotificationEmailSender.php';
 require_once $root . '/App/contracts/PasswordResetSender.php';
+require_once $root . '/App/contracts/AdminInvitationSender.php';
 require_once $root . '/App/services/SmtpEmailSender.php';
 
 use App\Services\SmtpEmailSender;
@@ -62,6 +63,27 @@ try {
         $assert(!str_contains($log, $privateValue), 'Une donnée confidentielle ou un contenu de message apparaît dans le journal.');
     }
     $assert(!preg_match('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', $log), 'Une adresse e-mail complète apparaît dans le journal.');
+
+    file_put_contents($logPath, '');
+    $unconfigured = new SmtpEmailSender([
+        'transport' => '',
+        'host' => '',
+        'port' => 0,
+        'encryption' => '',
+        'username' => $username,
+        'password' => $password,
+        'from_address' => $senderAddress,
+        'from_name' => 'Test',
+        'app_url' => 'http://localhost',
+    ]);
+    $unconfiguredResult = $unconfigured->sendAdminInvitation($recipientAddress, 'Invitation test', bin2hex(random_bytes(32)));
+    $configurationLog = (string) file_get_contents($logPath);
+    $assert($unconfiguredResult === false && str_contains($configurationLog, 'ADMIN_INVITATION_MAIL_SEND_FAILED') && str_contains($configurationLog, 'configuration_incomplete'), 'Une configuration SMTP absente est distinguée sans tentative de connexion.');
+    $assert(str_contains($configurationLog, '"host_present":false') && str_contains($configurationLog, '"smtp_transport":false') && str_contains($configurationLog, '"app_url_valid":true'), 'Le diagnostic ne révèle que des états de configuration non sensibles.');
+    foreach ([$username, $password, $senderAddress, $recipientAddress] as $privateValue) {
+        $assert(!str_contains($configurationLog, $privateValue), 'Le diagnostic de configuration expose une donnée confidentielle.');
+    }
+    $assert(!preg_match('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', $configurationLog), 'Une adresse complète apparaît dans le diagnostic de configuration.');
 
     fwrite(STDOUT, "SmtpEmailSenderLoggingTest: OK\n");
 } finally {

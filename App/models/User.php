@@ -34,7 +34,7 @@ final class User
     /** Relit les droits actuels du compte sans exposer ses secrets. */
     public function findAccessState(int $userId, bool $lock = false): ?array
     {
-        $statement = $this->database->prepare('SELECT role, statut FROM utilisateur WHERE id_utilisateur = ?' . ($lock ? ' LOCK IN SHARE MODE' : ''));
+        $statement = $this->database->prepare('SELECT role, statut, admin_access_suspended_at, admin_access_version FROM utilisateur WHERE id_utilisateur = ?' . ($lock ? ' LOCK IN SHARE MODE' : ''));
         $statement->execute([$userId]);
         return $statement->fetch() ?: null;
     }
@@ -42,7 +42,7 @@ final class User
     /** Relit le marqueur serveur qui révoque toutes les sessions anciennes d'un compte. */
     public function findSessionState(int $userId, bool $lock = false): ?array
     {
-        $statement = $this->database->prepare('SELECT auth_session_version, role, statut FROM utilisateur WHERE id_utilisateur = ?' . ($lock ? ' LOCK IN SHARE MODE' : ''));
+        $statement = $this->database->prepare('SELECT auth_session_version, role, statut, admin_access_suspended_at, admin_access_version FROM utilisateur WHERE id_utilisateur = ?' . ($lock ? ' LOCK IN SHARE MODE' : ''));
         $statement->execute([$userId]);
         return $statement->fetch() ?: null;
     }

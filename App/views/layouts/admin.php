@@ -1,4 +1,4 @@
-<?php $adminUser = \App\Core\Session::get('user'); $adminCurrentPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: ''; ?>
+<?php $adminUser = \App\Core\Session::get('user'); $adminCurrentPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: ''; $adminRole = is_array($adminUser) ? (string)($adminUser['role'] ?? '') : ''; $adminIsSuper = \App\Services\AdminAccessService::isSuperAdminRole($adminRole); ?>
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -33,6 +33,10 @@
                 <a href="/admin/categories"<?= ($adminPage ?? '') === 'categories' ? ' aria-current="page"' : '' ?>><i data-lucide="tags" aria-hidden="true"></i><span>Catégories</span></a>
                 <a href="/admin/promotions"<?= ($adminPage ?? '') === 'promotions' ? ' aria-current="page"' : '' ?>><i data-lucide="badge-percent" aria-hidden="true"></i><span>Promotions</span></a>
                 <a href="/admin/reclamations"<?= ($adminPage ?? '') === 'claims' ? ' aria-current="page"' : '' ?>><i data-lucide="message-square-warning" aria-hidden="true"></i><span>Réclamations</span></a>
+                <?php if ($adminIsSuper): ?>
+                <a href="/admin/administrateurs"<?= ($adminPage ?? '') === 'administrators' ? ' aria-current="page"' : '' ?>><i data-lucide="users-round" aria-hidden="true"></i><span>Administrateurs</span></a>
+                <a href="/admin/journal-activite"<?= ($adminPage ?? '') === 'activity' ? ' aria-current="page"' : '' ?>><i data-lucide="scroll-text" aria-hidden="true"></i><span>Journal d’activité</span></a>
+                <?php endif; ?>
                 </div>
                 <div class="admin-header__utilities">
                 <a class="admin-header__shop" href="/boutique"><i data-lucide="arrow-up-right" aria-hidden="true"></i><span>Voir la boutique</span></a>
@@ -40,6 +44,7 @@
                     <?php $avatarName = is_array($adminUser) ? ($adminUser['name'] ?? '') : ''; $avatarSize = 'compact'; require dirname(__DIR__) . '/components/user-avatar.php'; ?>
                     <span>Mon compte</span>
                 </a>
+                <span class="admin-role-badge" aria-label="Rôle actuel"><?= $adminIsSuper ? 'Super Admin' : 'Admin' ?></span>
                 <form class="admin-header__action-form" method="post" action="/administration/quitter">
                     <input type="hidden" name="_token" value="<?= htmlspecialchars(\App\Middleware\CsrfMiddleware::token(), ENT_QUOTES, 'UTF-8') ?>">
                     <button class="admin-header__utility-button" type="submit"><i data-lucide="panel-left-close" aria-hidden="true"></i><span>Quitter l’administration</span></button>

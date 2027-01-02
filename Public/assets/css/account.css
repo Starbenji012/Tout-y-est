@@ -252,6 +252,36 @@
   padding-block: var(--spacing-lg);
 }
 
+/* Le formulaire d’invitation reprend les champs de compte dans une carte étroite. */
+.account-access--invitation {
+  min-height: auto;
+  padding-block: clamp(var(--spacing-lg), 5vh, var(--spacing-xxl));
+}
+
+.account-access--invitation .account-access__container {
+  width: min(calc(100% - var(--container-padding) - var(--container-padding)), 32rem);
+  max-width: 32rem;
+}
+
+.account-panel--invitation { gap: var(--spacing-md); padding-bottom: var(--spacing-lg); }
+.account-panel__heading--invitation { justify-items: center; gap: var(--spacing-xs); padding: var(--spacing-lg) var(--spacing-lg) 0; text-align: center; }
+.account-panel__heading--invitation > * { margin: 0; }
+.account-panel__heading--invitation p:last-child { max-width: 34rem; }
+.account-form--invitation { gap: var(--spacing-md); padding: 0 var(--spacing-xl); }
+.account-form--invitation .btn { width: min(100%, 22rem); justify-self: center; justify-content: center; text-align: center; white-space: normal; }
+.account-invitation__alert { margin: var(--spacing-md) var(--spacing-xl); }
+.account-invitation__actions { display: flex; justify-content: center; margin: 0; padding-inline: var(--spacing-xl); }
+.account-invitation__actions .btn { width: min(100%, 22rem); justify-content: center; text-align: center; }
+
+@media (max-width: 40rem) {
+  .account-panel--invitation { gap: var(--spacing-md); }
+  .account-panel__heading--invitation { padding-inline: var(--spacing-md); }
+  .account-form--invitation { padding-inline: var(--spacing-md); }
+  .account-invitation__alert { margin: var(--spacing-sm) var(--spacing-md); }
+  .account-invitation__actions { padding-inline: var(--spacing-md); }
+  .account-form--invitation .btn,.account-invitation__actions .btn { width: 100%; }
+}
+
 .account-panel__heading--reauthentication {
   justify-items: center;
   gap: var(--spacing-xs);

@@ -17,7 +17,7 @@ require_once __DIR__ . '/ProductCreationInput.php';
 /** Écritures atomiques du produit ; les mouvements de stock existant sont exclus. */
 final class AdminProductWriteService
 {
-    public function __construct(private readonly PDO $database,private readonly AdminAccessService $access,private readonly AdminProductWrite $products,private readonly MoneyService $money,private readonly ?ProductPhotoPreparation $preparation=null) {}
+    public function __construct(private readonly PDO $database,private readonly AdminAccessService $access,private readonly AdminProductWrite $products,private readonly MoneyService $money,private readonly ?ProductPhotoPreparation $preparation=null,private readonly ?AdminActivityLogger $activity=null) {}
 
     public function authorize(): void {$this->access->requireCurrentAdmin();}
 
@@ -119,7 +119,8 @@ final class AdminProductWriteService
         for ($attempt=0;$attempt<3;$attempt++) {
             $this->database->beginTransaction();
             try {
-                $this->access->requireCurrentAdmin(true);
+                $actor=$this->access->requireCurrentAdmin(true);
+                $actorRole=$this->access->currentAdminIdentity(true)['role'];
                 if ($operation!==null && ($replay=$skus->replay($operation))!==null) {
                     $this->database->commit();return $replay;
                 }
@@ -155,6 +156,7 @@ final class AdminProductWriteService
                 $result=['id'=>$id,'message'=>$edit?'Produit enregistré.':($status==='actif'?'Produit publié.':'Brouillon créé.')];
                 if ($variable) $result['message'].=' Produit avec variantes : indisponible aux clients jusqu’à la phase 5.';
                 if ($operation!==null) $skus->complete($operation,$result);
+                $this->activity?->record($actor,$actorRole,$edit?'product_updated':'product_created','product',$id,$edit?'Fiche produit modifiée.':'Produit créé.');
                 $this->database->commit();
                 return $result;
             } catch (Throwable $error) {

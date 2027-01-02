@@ -13,7 +13,7 @@ use Throwable;
 /** Parcours Admin des promotions ; le service public reste la source du calcul. */
 final class AdminPromotionService
 {
-    public function __construct(private readonly PDO $database, private readonly AdminAccessService $access, private readonly Promotion $promotions) {}
+    public function __construct(private readonly PDO $database, private readonly AdminAccessService $access, private readonly Promotion $promotions, private readonly ?AdminActivityLogger $activity = null) {}
 
     public function authorize(): int { return $this->access->requireCurrentAdmin(); }
 
@@ -120,10 +120,11 @@ final class AdminPromotionService
         if ($type === 'category' && ($categoryId === false || $categoryId === null || $categoryId < 1)) $errors['id_categorie'] = 'Sélectionnez une catégorie.';
         if ($errors !== []) throw new PromotionFormValidationException($errors);
         $categoryId = $type === 'category' ? (int)$categoryId : null;
+        $isUpdate = $id > 0;
 
         $this->database->beginTransaction();
         try {
-            $this->access->requireCurrentAdmin(true);
+            $actor=$this->access->requireCurrentAdmin(true);$actorRole=$this->access->currentAdminIdentity(true)['role'];
             $now = $this->promotions->utcNow();
             if ($end <= $now) throw new DomainException('La date de fin doit être dans le futur.', 422);
             $campaign = $id > 0 ? $this->promotions->find($id, true) : null;
@@ -134,6 +135,7 @@ final class AdminPromotionService
             if ($id > 0) $this->promotions->update($id, $name, $percentage, $start, $end, $now);
             else $id = $this->promotions->create($name, $percentage, $start, $end, $now);
             $this->promotions->replaceTargets($id, $type, $productIds, $categoryId);
+            $this->activity?->record($actor,$actorRole,$isUpdate?'promotion_updated':'promotion_created','promotion',$id,$isUpdate?'Campagne promotionnelle modifiée.':'Campagne promotionnelle créée.');
             $this->database->commit();
             return ['id' => $id, 'overlaps' => $overlaps, 'message' => $overlaps === [] ? 'Promotion enregistrée.' : self::overlapMessage($overlaps)];
         } catch (Throwable $error) {
@@ -168,7 +170,7 @@ final class AdminPromotionService
         if ($id < 1) throw new DomainException('Promotion invalide.', 422);
         $this->database->beginTransaction();
         try {
-            $this->access->requireCurrentAdmin(true);
+            $actor=$this->access->requireCurrentAdmin(true);$actorRole=$this->access->currentAdminIdentity(true)['role'];
             $campaign = $this->promotions->find($id, true);
             if ($campaign === null) throw new DomainException('Promotion introuvable.', 404);
             $now = $this->promotions->utcNow();
@@ -177,6 +179,7 @@ final class AdminPromotionService
             if ($status === 'inactif' && $campaign['statut'] !== 'actif') throw new DomainException('Cette campagne est déjà désactivée.', 409);
             if ($status === 'actif' && $campaign['statut'] === 'actif') throw new DomainException('Cette campagne est déjà active.', 409);
             $this->promotions->setStatus($id, $status);
+            $this->activity?->record($actor,$actorRole,$status==='actif'?'promotion_reactivated':'promotion_deactivated','promotion',$id,$status==='actif'?'Campagne réactivée.':'Campagne désactivée.');
             $this->database->commit();
             return $status === 'actif' ? 'Promotion réactivée.' : 'Promotion désactivée.';
         } catch (Throwable $error) {

@@ -5,14 +5,16 @@ namespace App\Services;
 
 use App\Models\AdminCategory;
 use DomainException;
+use PDO;
 use PDOException;
+use Throwable;
 
 require_once __DIR__ . '/ProductFormValidationException.php';
 
 /** Règles métier V1 des catégories administrables. */
 final class AdminCategoryService
 {
-    public function __construct(private readonly AdminAccessService $access, private readonly AdminCategory $categories) {}
+    public function __construct(private readonly AdminAccessService $access, private readonly AdminCategory $categories, private readonly ?PDO $database = null, private readonly ?AdminActivityLogger $activity = null) {}
 
     public function authorize(): void { $this->access->requireCurrentAdmin(); }
 
@@ -51,7 +53,7 @@ final class AdminCategoryService
 
         if ($id > 0) {
             if ($this->categories->find($id) === null) throw new DomainException('Cette catégorie n’existe plus.',404);
-            $this->categories->update($id,$name,$description);
+            $this->write(function(int $actor,string $role)use($id,$name,$description):void{$this->categories->update($id,$name,$description);$this->activity?->record($actor,$role,'category_updated','category',$id,'Catégorie modifiée.');});
             return ['id'=>$id,'message'=>'Catégorie modifiée.'];
         }
 
@@ -60,7 +62,8 @@ final class AdminCategoryService
             $slug = $attempt === 0 ? $base : substr($base,0,105).'-'.bin2hex(random_bytes(6));
             if ($this->categories->slugExists($slug)) continue;
             try {
-                return ['id'=>$this->categories->create($name,$slug,$description),'message'=>'Catégorie créée.'];
+                $created=$this->write(function(int $actor,string $role)use($name,$slug,$description):int{$id=$this->categories->create($name,$slug,$description);$this->activity?->record($actor,$role,'category_created','category',$id,'Catégorie créée.');return $id;});
+                return ['id'=>$created,'message'=>'Catégorie créée.'];
             } catch (PDOException $error) {
                 if (($error->errorInfo[1] ?? 0) !== 1062) throw $error;
             }
@@ -75,11 +78,19 @@ final class AdminCategoryService
         $category = $this->categories->find($id);
         if ($category === null) throw new DomainException('Catégorie introuvable.',404);
         if ($category['statut'] === $status) return ['message'=>$status==='actif'?'Cette catégorie est déjà active.':'Cette catégorie est déjà inactive.'];
-        $this->categories->setStatus($id,$status);
+        $this->write(function(int $actor,string $role)use($id,$status):void{$this->categories->setStatus($id,$status);$this->activity?->record($actor,$role,$status==='actif'?'category_activated':'category_deactivated','category',$id,$status==='actif'?'Catégorie réactivée.':'Catégorie désactivée.');});
         return ['message'=>$status==='actif'?'Catégorie réactivée.':'Catégorie désactivée.'];
     }
 
     private static function length(string $value): int { return function_exists('mb_strlen') ? mb_strlen($value,'UTF-8') : strlen($value); }
+
+    private function write(callable $action): mixed
+    {
+        $ownsTransaction=$this->database!==null;
+        if($ownsTransaction){if($this->database->inTransaction())throw new \LogicException('La gestion des catégories doit posséder sa transaction.');$this->database->beginTransaction();}
+        try{$actor=$this->access->requireCurrentAdmin(true);$role=$this->access->currentAdminIdentity(true)['role'];$result=$action($actor,$role);if($ownsTransaction)$this->database->commit();return $result;}
+        catch(Throwable $error){if($ownsTransaction&&$this->database->inTransaction())$this->database->rollBack();throw $error;}
+    }
 
     private static function slug(string $name): string
     {

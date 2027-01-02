@@ -39,11 +39,19 @@ final class AuthorizationController extends Controller
             return;
         }
 
+        $query = $this->request->queryParameters();
+        $returnTo = $this->returnPath($query['return'] ?? '');
+        $recentReauthentication = ($query['recent'] ?? '') === '1';
+        $recentConfirmationIsCurrent = false;
         try {
             $this->adminAccess->currentAdminIdentity();
             try {
                 $this->adminAccess->requireCurrentAdmin();
-                Response::redirect($this->returnPath($this->request->queryParameters()['return'] ?? ''));
+                $authorization = Session::get(AdminAccessService::AUTHORIZATION_SESSION_KEY);
+                $verifiedAt = is_array($authorization) ? (int) ($authorization['reauthenticated_at'] ?? 0) : 0;
+                $recentConfirmationIsCurrent = $verifiedAt > 0 && $verifiedAt <= time()
+                    && time() - $verifiedAt < AdminAccessService::SENSITIVE_REAUTH_SECONDS;
+                if (!$recentReauthentication || $recentConfirmationIsCurrent) Response::redirect($returnTo);
             } catch (DomainException $error) {
                 if ($error->getCode() !== 428) throw $error;
             }
@@ -55,7 +63,10 @@ final class AuthorizationController extends Controller
             return;
         }
 
-        $this->renderPrompt($this->returnPath($this->request->queryParameters()['return'] ?? ''));
+        $prompt = $recentReauthentication && !$recentConfirmationIsCurrent
+            ? 'Confirmez à nouveau votre mot de passe pour poursuivre cette action sensible.'
+            : null;
+        $this->renderPrompt($returnTo, $prompt);
     }
 
     /** POST + CSRF only; no password, limit, or target user is accepted from the client. */

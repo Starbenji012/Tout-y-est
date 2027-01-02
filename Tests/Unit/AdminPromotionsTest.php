@@ -24,7 +24,8 @@ try {
     $source->exec('CREATE DATABASE `' . $name . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
     $db = $connect($name);
     $assert($db->query('SELECT DATABASE()')->fetchColumn() === $name, 'Base jetable active.');
-    $db->exec("CREATE TABLE utilisateur(id_utilisateur BIGINT UNSIGNED PRIMARY KEY,role VARCHAR(30) NOT NULL,statut VARCHAR(20) NOT NULL) ENGINE=InnoDB;
+    $db->exec("CREATE TABLE utilisateur(id_utilisateur BIGINT UNSIGNED PRIMARY KEY,role VARCHAR(30) NOT NULL,statut VARCHAR(20) NOT NULL,auth_session_version BIGINT UNSIGNED NOT NULL DEFAULT 1) ENGINE=InnoDB;
+        CREATE TABLE journal_activite_admin(id_activite BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,id_auteur BIGINT UNSIGNED NULL,role_auteur VARCHAR(20) NOT NULL,action VARCHAR(80) NOT NULL,type_cible VARCHAR(40) NOT NULL,id_cible BIGINT UNSIGNED NULL,resume VARCHAR(500) NOT NULL,resultat VARCHAR(20) NOT NULL,date_creation_utc DATETIME NOT NULL) ENGINE=InnoDB;
         CREATE TABLE categorie(id_categorie BIGINT UNSIGNED PRIMARY KEY,nom VARCHAR(100) NOT NULL,statut VARCHAR(20) NOT NULL) ENGINE=InnoDB;
         CREATE TABLE produit(id_produit BIGINT UNSIGNED PRIMARY KEY,id_categorie BIGINT UNSIGNED NOT NULL,nom VARCHAR(180) NOT NULL,statut VARCHAR(20) NOT NULL,FOREIGN KEY(id_categorie) REFERENCES categorie(id_categorie)) ENGINE=InnoDB;
         CREATE TABLE promotion(id_promotion BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,nom VARCHAR(150) NOT NULL,pourcentage DECIMAL(5,2) NOT NULL,date_debut DATETIME NOT NULL,date_fin DATETIME NOT NULL,statut VARCHAR(20) NOT NULL,date_creation_utc DATETIME NULL,date_mise_a_jour_utc DATETIME NULL,dates_utc_confirmees TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,CONSTRAINT chk_promotion_pourcentage CHECK(pourcentage>0 AND pourcentage<100),CONSTRAINT chk_promotion_dates CHECK(date_fin>date_debut),CONSTRAINT chk_promotion_dates_utc_confirmees CHECK(dates_utc_confirmees IN (0,1)),CONSTRAINT chk_promotion_utc_metadata CHECK(dates_utc_confirmees=0 OR (date_creation_utc IS NOT NULL AND date_mise_a_jour_utc IS NOT NULL)),INDEX idx_promotion_statut_dates(statut,dates_utc_confirmees,date_debut,date_fin),INDEX idx_promotion_fin(date_fin,id_promotion)) ENGINE=InnoDB;
@@ -34,15 +35,17 @@ try {
     $db->exec("INSERT INTO categorie(id_categorie,nom,statut) VALUES(1,'Accessoires','actif'),(2,'Maison','inactif')");
     $db->exec("INSERT INTO produit(id_produit,id_categorie,nom,statut) VALUES(1,1,'Montre test','actif'),(2,2,'Lampe test','brouillon')");
     App\Core\Session::start();
-    App\Core\Session::set('user', ['id'=>1]);
+    App\Core\Session::set('user', ['id'=>1,'role'=>'admin','authSessionVersion'=>1]);
     $access = new App\Services\AdminAccessService(new App\Models\User($db));
+    $access->authorizeCurrentAdmin(1,1);
     $model = new App\Models\Promotion($db);
-    $service = new App\Services\AdminPromotionService($db, $access, $model);
+    $service = new App\Services\AdminPromotionService($db, $access, $model,new App\Services\AdminActivityLogger($db));
     $utcNow = new DateTimeImmutable($model->utcNow(), new DateTimeZone('UTC'));
     $local = static fn(DateTimeImmutable $date): string => $date->setTimezone(new DateTimeZone('Africa/Kinshasa'))->format('Y-m-d\\TH:i');
     $start1 = $local($utcNow->modify('+2 hours'));
     $end1 = $local($utcNow->modify('+7 hours'));
     $first = $service->save(['nom'=>'Vente spéciale','pourcentage'=>'12.50','type_cible'=>'products','id_produits'=>['1'],'id_categorie'=>'','date_debut'=>$start1,'date_fin'=>$end1]);
+    $assert((int)$db->query("SELECT COUNT(*) FROM journal_activite_admin WHERE action='promotion_created' AND id_cible=".(int)$first['id'])->fetchColumn()===1,'Promotion et événement enregistrés dans la transaction.');
     $row = $model->find($first['id']);
     $assert($row['pourcentage']==='12.50' && (int)$row['dates_utc_confirmees']===1, 'Décimale exacte et confirmation UTC.');
     $assert($row['date_debut']===App\Services\PromotionService::adminDateToUtc($start1), 'Conversion Kinshasa vers UTC.');
@@ -78,11 +81,11 @@ try {
     $db->prepare("UPDATE promotion SET statut='inactif' WHERE id_promotion=?")->execute([$expiredId]);
     $reject(static fn()=>$service->reactivate($expiredId), 409);
 
-    App\Core\Session::set('user', ['id'=>2]);
+    App\Core\Session::set('user', ['id'=>2,'role'=>'admin','authSessionVersion'=>1]);
     $reject(static fn()=>$service->listing(), 403);
-    App\Core\Session::set('user', ['id'=>3]);
+    App\Core\Session::set('user', ['id'=>3,'role'=>'client','authSessionVersion'=>1]);
     $reject(static fn()=>$service->listing(), 403);
-    App\Core\Session::set('user', ['id'=>1]);
+    App\Core\Session::set('user', ['id'=>1,'role'=>'admin','authSessionVersion'=>1]);$access->authorizeCurrentAdmin(1,1);
     App\Core\Controller::configureAdminAccess($access);
     $controller = new App\Controllers\Admin\PromotionController($service, new App\Core\Request());
     $_SERVER['REQUEST_METHOD']='POST'; $_GET=[];

@@ -1,10 +1,37 @@
 // Améliore les formulaires de connexion et d'inscription sans remplacer la validation PHP.
 (() => {
-  const view = document.querySelector("[data-auth-view]");
+  // Les écrans d'invitation réutilisent ce contrôle sans initialiser le panneau Connexion/Inscription.
+  const togglePassword = (toggle) => {
+    const input = toggle
+      .closest(".account-password")
+      ?.querySelector("[data-password-input]");
 
-  if (!view) {
-    return;
-  }
+    if (!input) {
+      return;
+    }
+
+    const visible = input.type === "password";
+    input.type = visible ? "text" : "password";
+    toggle.setAttribute("aria-pressed", String(visible));
+    toggle.setAttribute(
+      "aria-label",
+      visible ? "Masquer le mot de passe" : "Afficher le mot de passe",
+    );
+    const icon = document.createElement("i");
+    icon.dataset.lucide = visible ? "eye-off" : "eye";
+    icon.setAttribute("aria-hidden", "true");
+    toggle.replaceChildren(icon);
+    window.lucide?.createIcons();
+  };
+
+  document.addEventListener("click", (event) => {
+    if (!(event.target instanceof Element)) return;
+    const passwordToggle = event.target.closest("[data-password-toggle]");
+    if (passwordToggle) togglePassword(passwordToggle);
+  });
+
+  const view = document.querySelector("[data-auth-view]");
+  if (!view) return;
 
   let switching = false;
   const status = view.querySelector("[data-auth-status]");
@@ -41,30 +68,6 @@
     ];
     indicator.dataset.strength = String(score);
     indicator.querySelector("small").textContent = labels[score];
-  };
-
-  // Alterne l'affichage du mot de passe tout en gardant un libellé accessible.
-  const togglePassword = (toggle) => {
-    const input = toggle
-      .closest(".account-password")
-      ?.querySelector("[data-password-input]");
-
-    if (!input) {
-      return;
-    }
-
-    const visible = input.type === "password";
-    input.type = visible ? "text" : "password";
-    toggle.setAttribute("aria-pressed", String(visible));
-    toggle.setAttribute(
-      "aria-label",
-      visible ? "Masquer le mot de passe" : "Afficher le mot de passe",
-    );
-    const icon = document.createElement("i");
-    icon.dataset.lucide = visible ? "eye-off" : "eye";
-    icon.setAttribute("aria-hidden", "true");
-    toggle.replaceChildren(icon);
-    window.lucide?.createIcons();
   };
 
   // Passe entre connexion et inscription sans recharger la page.
@@ -192,12 +195,6 @@
     const switchButton = event.target.closest("[data-auth-switch]");
     if (switchButton) {
       switchPanel(switchButton.dataset.authSwitch);
-      return;
-    }
-
-    const passwordToggle = event.target.closest("[data-password-toggle]");
-    if (passwordToggle) {
-      togglePassword(passwordToggle);
       return;
     }
 

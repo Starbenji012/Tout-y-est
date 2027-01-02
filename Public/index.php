@@ -70,12 +70,21 @@ require_once dirname(__DIR__) . '/App/middleware/AdminMiddleware.php';
 require_once dirname(__DIR__) . '/App/contracts/EmailSender.php';
 require_once dirname(__DIR__) . '/App/contracts/PasswordResetSender.php';
 require_once dirname(__DIR__) . '/App/contracts/OrderNotificationEmailSender.php';
+require_once dirname(__DIR__) . '/App/contracts/AdminInvitationSender.php';
 require_once dirname(__DIR__) . '/App/models/Cart.php';
 require_once dirname(__DIR__) . '/App/models/Payment.php';
 require_once dirname(__DIR__) . '/App/models/PaymentMethod.php';
 require_once dirname(__DIR__) . '/App/services/PaymentService.php';
 require_once dirname(__DIR__) . '/App/models/AdminOrderJournal.php';
 require_once dirname(__DIR__) . '/App/services/AdminAccessService.php';
+require_once dirname(__DIR__) . '/App/services/AdminActivityLogger.php';
+require_once dirname(__DIR__) . '/App/services/AdminInvitationPolicy.php';
+require_once dirname(__DIR__) . '/App/services/AdminAccountService.php';
+require_once dirname(__DIR__) . '/App/services/AdminActivityService.php';
+require_once dirname(__DIR__) . '/App/models/AdminActivityLog.php';
+require_once dirname(__DIR__) . '/App/controllers/Admin/AdministratorController.php';
+require_once dirname(__DIR__) . '/App/controllers/Admin/ActivityController.php';
+require_once dirname(__DIR__) . '/App/controllers/AdminInvitationController.php';
 require_once dirname(__DIR__) . '/App/services/AuthRateLimiter.php';
 require_once dirname(__DIR__) . '/App/services/DeliveryWorkflowMode.php';
 require_once dirname(__DIR__) . '/App/models/AdminProductRead.php';
@@ -191,14 +200,17 @@ $userModel = $database instanceof PDO ? new User($database) : null;
 $authSessionService = $userModel instanceof User ? new \App\Services\AuthSessionService($userModel) : null;
 $authSessionService?->enforceCurrent();
 $adminAccess = new \App\Services\AdminAccessService($userModel);
+$adminActivityLogger = $database instanceof PDO ? new \App\Services\AdminActivityLogger($database) : null;
 $adminProductReadService = $database instanceof PDO ? new \App\Services\AdminProductReadService($adminAccess,new \App\Models\AdminProductRead($database),$moneyService) : null;
 $productPhotoPreparation = $database instanceof PDO ? new \App\Services\ProductPhotoPreparation($database,$adminAccess,new \App\Services\UploadService()) : null;
-$adminProductWriteService = $database instanceof PDO ? new \App\Services\AdminProductWriteService($database,$adminAccess,new \App\Models\AdminProductWrite($database),$moneyService,$productPhotoPreparation) : null;
-$adminProductVariantService = $database instanceof PDO ? new \App\Services\AdminProductVariantService($database,$adminAccess,$moneyService) : null;
-$adminProductImageService = $database instanceof PDO ? new \App\Services\AdminProductImageService($database,$adminAccess,new \App\Models\ProductImage($database),new \App\Services\UploadService()) : null;
+$adminProductWriteService = $database instanceof PDO ? new \App\Services\AdminProductWriteService($database,$adminAccess,new \App\Models\AdminProductWrite($database),$moneyService,$productPhotoPreparation,$adminActivityLogger) : null;
+$adminProductVariantService = $database instanceof PDO ? new \App\Services\AdminProductVariantService($database,$adminAccess,$moneyService,$adminActivityLogger) : null;
+$adminProductImageService = $database instanceof PDO ? new \App\Services\AdminProductImageService($database,$adminAccess,new \App\Models\ProductImage($database),new \App\Services\UploadService(),null,$adminActivityLogger) : null;
 \App\Core\Controller::configureAdminAccess($adminAccess);
 $mailConfig = require dirname(__DIR__) . '/Config/mail.php';
 $emailSender = new SmtpEmailSender($mailConfig);
+$adminAccountService = $database instanceof PDO ? new \App\Services\AdminAccountService($database,$adminAccess,$adminActivityLogger,$emailSender) : null;
+$adminActivityService = $database instanceof PDO ? new \App\Services\AdminActivityService($adminAccess,new \App\Models\AdminActivityLog($database)) : null;
 $authRateLimitKey = (string) ($appConfig['auth_rate_limit_key'] ?? '');
 $authRateLimitKeyReady = \App\Services\AuthRateLimiter::configurationIsSafe(
     (string) ($appConfig['environment'] ?? 'production'),
@@ -249,8 +261,8 @@ $orderService = $database instanceof PDO ? new \App\Services\OrderService(
 $paymentService = $database instanceof PDO ? new \App\Services\PaymentService($database, $orderNotificationOutbox) : null;
 $adminOrderService = $database instanceof PDO ? new \App\Services\AdminOrderService($database, new \App\Services\AdminAccessService($userModel), $moneyService, $deliveryWorkflowMode, $orderNotificationOutbox) : null;
 $adminCourierService = $database instanceof PDO ? new \App\Services\AdminCourierService($database,$adminAccess,$deliveryWorkflowMode) : null;
-$adminCategoryService = $database instanceof PDO ? new \App\Services\AdminCategoryService($adminAccess,new \App\Models\AdminCategory($database)) : null;
-$adminPromotionService = $database instanceof PDO ? new \App\Services\AdminPromotionService($database,$adminAccess,new \App\Models\Promotion($database)) : null;
+$adminCategoryService = $database instanceof PDO ? new \App\Services\AdminCategoryService($adminAccess,new \App\Models\AdminCategory($database),$database,$adminActivityLogger) : null;
+$adminPromotionService = $database instanceof PDO ? new \App\Services\AdminPromotionService($database,$adminAccess,new \App\Models\Promotion($database),$adminActivityLogger) : null;
 $adminOrderReadService = $database instanceof PDO ? new \App\Services\AdminOrderReadService(new \App\Services\AdminAccessService($userModel),new \App\Models\AdminOrderRead($database),new \App\Models\OrderItem($database),new \App\Models\Delivery($database),new \App\Models\Payment($database),new \App\Models\AdminOrderJournal($database),$moneyService,$productService,$adminOrderService) : null;
 $customerCancellationService=$database instanceof PDO?new \App\Services\CustomerCancellationService($database,$orderNotificationOutbox):null;
 $customerClaimModel=$database instanceof PDO?new \App\Models\CustomerClaim($database):null;
@@ -261,14 +273,20 @@ $deliveryZoneService = new \App\Services\DeliveryZoneService(
     $userModel,
     $database instanceof PDO ? new DeliveryZone($database) : null,
     $moneyService,
+    $database instanceof PDO ? $adminAccess : null,
+    $database instanceof PDO ? $adminActivityLogger : null,
+    $database instanceof PDO ? $database : null,
 );
+$adminAdministratorController = $adminAccountService instanceof \App\Services\AdminAccountService ? new \App\Controllers\Admin\AdministratorController($adminAccountService,$request) : null;
+$adminActivityController = $adminActivityService instanceof \App\Services\AdminActivityService ? new \App\Controllers\Admin\ActivityController($adminActivityService,$request) : null;
+$adminInvitationController = $adminAccountService instanceof \App\Services\AdminAccountService ? new \App\Controllers\AdminInvitationController($adminAccountService,$request) : null;
 $routes = require dirname(__DIR__) . '/Routes/web.php';
 $requestPath = rtrim((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/') ?: '/';
 $route = $routes[$requestPath] ?? null;
 // Les routes HTML et API Admin passent par la même autorisation serveur avant leur contrôleur.
 if ($requestPath === '/admin' || str_starts_with($requestPath,'/admin/') || str_starts_with($requestPath,'/api/admin/')) {
     $isAdminApi = str_starts_with($requestPath, '/api/admin/');
-    if (!(new \App\Controllers\Admin\AccessController())->guard($adminAccess,(string)($_SERVER['REQUEST_URI']??'/admin/commandes'),$isAdminApi)) return;
+    if (!(new \App\Controllers\Admin\AccessController($adminActivityLogger))->guard($adminAccess,(string)($_SERVER['REQUEST_URI']??'/admin/commandes'),$isAdminApi)) return;
 }
 
 if ($route === null) {

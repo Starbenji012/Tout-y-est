@@ -6,16 +6,17 @@ spl_autoload_register(static function(string $class)use($root):void{if(!str_star
 $config=require $root.'/Config/database.php';
 if(!in_array($config['host'],['localhost','127.0.0.1','::1'],true))throw new RuntimeException('Local only');
 $connect=static fn(string $name):PDO=>new PDO('mysql:host='.$config['host'].';port='.$config['port'].';dbname='.$name.';charset=utf8mb4',$config['username'],$config['password'],$config['options']);
-$build=static fn(PDO $db):App\Services\AdminProductVariantService=>new App\Services\AdminProductVariantService($db,new App\Services\AdminAccessService(new App\Models\User($db)),new App\Services\MoneyService(new App\Models\Setting($db)));
+$build=static fn(PDO $db):App\Services\AdminProductVariantService=>new App\Services\AdminProductVariantService($db,new App\Services\AdminAccessService(new App\Models\User($db)),new App\Services\MoneyService(new App\Models\Setting($db)),new App\Services\AdminActivityLogger($db));
 $buildOrders=static function(PDO $db):App\Services\OrderService {
     $users=new App\Models\User($db);$cart=new App\Models\Cart($db);$zones=new App\Models\DeliveryZone($db);$addresses=new App\Models\UserAddress($db);$money=new App\Services\MoneyService(new App\Models\Setting($db));
     $checkout=new App\Services\CheckoutService(new App\Services\CartService(new App\Services\ProductService(new App\Models\Product($db)),$cart,$money),new App\Services\AuthService($users),$users,$addresses,$zones,$money);
     return new App\Services\OrderService($db,$users,$cart,new App\Models\ProductVariant($db),$zones,$addresses,new App\Models\Order($db),new App\Models\OrderItem($db),new App\Models\Delivery($db),$checkout,$money);
 };
-App\Core\Session::start();App\Core\Session::set('user',['id'=>1]);session_write_close();
+App\Core\Session::start();App\Core\Session::set('user',['id'=>1,'role'=>'admin','authSessionVersion'=>1]);session_write_close();
 if(($argv[1]??'')==='worker'){
     $name=$argv[2]??'';if(!preg_match('/^tout_y_est_commercial_test_[a-f0-9]{16}$/D',$name))throw new RuntimeException('Worker target refused');
     $db=$connect($name);$payload=json_decode(base64_decode($argv[3]),true,512,JSON_THROW_ON_ERROR);
+    \App\Core\Session::set('user',['id'=>1,'role'=>'admin','authSessionVersion'=>1]);(new App\Services\AdminAccessService(new App\Models\User($db)))->authorizeCurrentAdmin(1,1);
     try{
         if($payload['action']==='reserve'){$db->beginTransaction();$v=new App\Models\ProductVariant($db);$v->lock(1);if(!$v->reserve(1,2))throw new RuntimeException('reserve');echo "LOCKED\n";flush();usleep(400000);$db->commit();$result=[];}
         elseif(in_array($payload['action'],['expire','cancel'],true)){
@@ -33,6 +34,7 @@ $finish=static function(array $w)use($assert):array{[$p,$pipes]=$w;$out=stream_g
 try{
     $db->exec(str_replace('tout_y_est',$name,file_get_contents($root.'/Database/schema.sql')));
     $db->exec("INSERT INTO utilisateur(id_utilisateur,nom,prenom,email,mot_de_passe,role,statut,email_verified_at) VALUES(1,'TEST','Admin','admin@example.invalid','unused','admin','actif',NOW()),(2,'TEST','Client','client@example.invalid','unused','client','actif',NOW()),(3,'TEST','Inactive','inactive@example.invalid','unused','admin','inactif',NOW())");
+    App\Core\Session::set('user',['id'=>1,'role'=>'admin','authSessionVersion'=>1]);(new App\Services\AdminAccessService(new App\Models\User($db)))->authorizeCurrentAdmin(1,1);
     $db->exec("INSERT INTO categorie(id_categorie,nom,slug,statut) VALUES(1,'TEST','test','actif');INSERT INTO produit(id_produit,id_categorie,nom,slug,description,statut) VALUES(1,1,'TEST simple','test-simple','','actif'),(2,1,'TEST options','test-options','','actif')");
     $service=$build($db);$simple=$service->saveVariants(1,[['prix'=>'20','devise'=>'USD','stock'=>20]])[0];
     $option=$service->initialize(2,[['nom'=>'Couleur','valeurs'=>['Noir','Blanc']]],[['selection'=>[1=>1],'prix'=>'15','devise'=>'USD','stock'=>4],['selection'=>[1=>2],'prix'=>'15','devise'=>'USD','stock'=>0,'statut'=>'inactif']]);
@@ -48,7 +50,7 @@ try{
     $assert(!$unchanged['changed']&&(int)$db->query('SELECT @commercial_updates')->fetchColumn()===0,'Unchanged form emits no variant UPDATE');
     // Fail even an unchanged identity assignment: the dedicated UPDATE must not touch it.
     $db->exec("CREATE TRIGGER commercial_identity BEFORE UPDATE ON variante_produit FOR EACH ROW BEGIN IF NOT(NEW.sku<=>OLD.sku) OR NOT(NEW.cle_combinaison<=>OLD.cle_combinaison) OR NOT(NEW.description_variante<=>OLD.description_variante) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Identity changed'; END IF; END");
-    $p=$input($simple);$p['prix']='25,50';$p['stock']='18';$save($simple,$p);$assert($read($simple)['prix_reference']==='25.50'&&$read($simple)['stock']===18,'USD and available stock');
+    $p=$input($simple);$p['prix']='25,50';$p['stock']='18';$save($simple,$p);$assert($read($simple)['prix_reference']==='25.50'&&$read($simple)['stock']===18,'USD and available stock');$assert((int)$db->query("SELECT COUNT(*) FROM journal_activite_admin WHERE action='product_price_stock_updated' AND id_cible=1")->fetchColumn()>0,'Prix et stock journalisés dans la transaction variante.');
     $p=$input($optionId);$p['prix']='49 000';$p['devise']='CDF';$save($optionId,$p);$assert($read($optionId)['prix_reference']==='20.00'&&$read($optionId)['devise_reference']==='USD','Server CDF normalization');
     foreach(['sku'=>'FORGED','valeurs'=>[],'cle_combinaison'=>'simple','taux'=>'1','variants'=>[]] as $key=>$value){$p=$input($simple);$p[$key]=$value;$reject(fn()=>$save($simple,$p));}
     foreach(['-1','1.5','4294967296'] as $stock){$p=$input($simple);$p['stock']=$stock;$reject(fn()=>$save($simple,$p));}
@@ -58,7 +60,7 @@ try{
     $q=$db->prepare("UPDATE parametre SET valeur=? WHERE cle='monetary_config'");$q->execute([$rate]);$service=$build($db);
     $reject(fn()=>$service->updateCommercial(2,$simple,$input($simple),bin2hex(random_bytes(16))),404);
     App\Core\Session::set('user',[]);$reject(fn()=>$save($simple,$input($simple)),401);
-    foreach([2,3] as $actor){App\Core\Session::set('user',['id'=>$actor]);$reject(fn()=>$save($simple,$input($simple)),403);}App\Core\Session::set('user',['id'=>1]);
+    foreach([2,3] as $actor){$role=$actor===2?'client':'admin';App\Core\Session::set('user',['id'=>$actor,'role'=>$role,'authSessionVersion'=>1]);$reject(fn()=>$save($simple,$input($simple)),403);}App\Core\Session::set('user',['id'=>1,'role'=>'admin','authSessionVersion'=>1]);(new App\Services\AdminAccessService(new App\Models\User($db)))->authorizeCurrentAdmin(1,1);
     // Unchanged fields cannot overwrite a concurrent change to another field.
     $stale=$input($simple);$p=$input($simple);$p['stock']='16';$save($simple,$p);$stale['prix']='27';$save($simple,$stale);$assert($read($simple)['stock']===16,'Price-only preserves newer stock');
     foreach(['prix'=>'29','stock'=>'12','statut'=>'inactif'] as $field=>$wanted){$stale=$input($simple);$new=$stale;$new[$field]=$wanted;$save($simple,$new);$stale[$field]=$field==='statut'?'inactif':($field==='stock'?'11':'30');$stale['devise']='USD';$before=$read($simple);$reject(fn()=>$save($simple,$stale),409);$assert($read($simple)===$before,'No partial write on '.$field.' conflict');}

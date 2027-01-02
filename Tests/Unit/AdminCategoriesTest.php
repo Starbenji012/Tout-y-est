@@ -19,11 +19,13 @@ try {
     $db=$connect($name);
     $assert($db->query('SELECT DATABASE()')->fetchColumn()===$name,'Base jetable active.');
     $db->exec("INSERT INTO utilisateur(id_utilisateur,nom,prenom,email,mot_de_passe,role,statut) VALUES(1,'Admin','TEST','admin@example.invalid','unused','admin','actif'),(2,'Désactivé','TEST','disabled@example.invalid','unused','admin','inactif'),(3,'Client','TEST','client@example.invalid','unused','client','actif')");
-    App\Core\Session::start();App\Core\Session::set('user',['id'=>1]);
+    App\Core\Session::start();App\Core\Session::set('user',['id'=>1,'role'=>'admin','authSessionVersion'=>1]);
     $access=new App\Services\AdminAccessService(new App\Models\User($db));
+    $access->authorizeCurrentAdmin(1,1);
     $model=new App\Models\AdminCategory($db);
-    $service=new App\Services\AdminCategoryService($access,$model);
+    $service=new App\Services\AdminCategoryService($access,$model,$db,new App\Services\AdminActivityLogger($db));
     $first=$service->save(['nom'=>'Mode femme','description'=>'Accessoires']);
+    $assert((int)$db->query("SELECT COUNT(*) FROM journal_activite_admin WHERE action='category_created' AND id_cible=".(int)$first['id'])->fetchColumn()===1,'Création de catégorie et journal atomiques.');
     $row=$model->find($first['id']);
     $assert($row['slug']==='mode-femme'&&$row['statut']==='actif'&&$row['description']==='Accessoires','Création et slug automatique.');
     $second=$service->save(['nom'=>'Mode femme','description'=>'Autre']);
@@ -41,17 +43,18 @@ try {
     $associated=array_values(array_filter($listed['categories'],static fn(array $item):bool=>(int)$item['id_categorie']===$first['id']))[0];
     $assert((int)$associated['product_count']===2&&(int)$associated['visible_product_count']===1,'Comptages groupés des produits associés et publics.');
     $service->status($first['id'],'inactif');
+    $assert((int)$db->query("SELECT COUNT(*) FROM journal_activite_admin WHERE action='category_deactivated' AND id_cible=".(int)$first['id'])->fetchColumn()===1,'Désactivation journalisée.');
     $assert($model->find($first['id'])['statut']==='inactif','Désactivation.');
     $visible=(int)$db->query("SELECT COUNT(*) FROM produit p JOIN categorie c ON c.id_categorie=p.id_categorie WHERE p.id_produit=1 AND LOWER(p.statut) IN ('actif','active') AND LOWER(c.statut) IN ('actif','active')")->fetchColumn();
     $assert($visible===0,'Catégorie inactive masque le produit public.');
     $service->status($first['id'],'actif');
     $assert($model->find($first['id'])['statut']==='actif'&&$model->productCounts($first['id'])['associated']===2,'Réactivation conserve les produits.');
 
-    App\Core\Session::set('user',['id'=>2]);
+    App\Core\Session::set('user',['id'=>2,'role'=>'admin','authSessionVersion'=>1]);
     $reject(static fn()=>$service->listing(),403);
-    App\Core\Session::set('user',['id'=>3]);
+    App\Core\Session::set('user',['id'=>3,'role'=>'client','authSessionVersion'=>1]);
     $reject(static fn()=>$service->listing(),403);
-    App\Core\Session::set('user',['id'=>1]);
+    App\Core\Session::set('user',['id'=>1,'role'=>'admin','authSessionVersion'=>1]);$access->authorizeCurrentAdmin(1,1);
 
     App\Core\Controller::configureAdminAccess($access);
     $_SERVER['REQUEST_METHOD']='POST';$_GET=[];$_POST=['_token'=>'invalid','nom'=>'Ne doit pas exister','description'=>''];

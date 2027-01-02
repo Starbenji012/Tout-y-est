@@ -18,7 +18,7 @@ final class AdminProductVariantService
     private readonly SkuService $skus;
     private readonly MoneyService $money;
 
-    public function __construct(private readonly PDO $database, private readonly AdminAccessService $access, MoneyService $money)
+    public function __construct(private readonly PDO $database, private readonly AdminAccessService $access, MoneyService $money, private readonly ?AdminActivityLogger $activity = null)
     {
         $this->writer = new ProductVariantWriter($database,$access,$money);
         $this->skus = new SkuService($database);
@@ -239,7 +239,7 @@ final class AdminProductVariantService
         $operation=$intent===null?null:$this->skus->operation('variant:'.$productId.':'.$intent[0],$intent[1],$intent[2]);
         $this->database->beginTransaction();
         try {
-            $this->access->requireCurrentAdmin(true);
+            $actor=$this->access->requireCurrentAdmin(true);$actorRole=$this->access->currentAdminIdentity(true)['role'];
             if ($productId < 1 || $this->rows('SELECT id_produit FROM produit WHERE id_produit=? FOR UPDATE',[$productId]) === []) throw new DomainException('Produit introuvable.',404);
             if ($operation!==null && ($replay=$this->skus->replay($operation))!==null) {
                 $this->database->commit();return $replay;
@@ -247,6 +247,10 @@ final class AdminProductVariantService
             $this->writer->useOperation($operation);
             $result = $action();
             if ($operation!==null) $this->skus->complete($operation,$result);
+            if($this->activity!==null&&$intent!==null){
+                $commercial=is_string($intent[0]??null)&&str_starts_with($intent[0],'commercial:');
+                $this->activity->record($actor,$actorRole,$commercial?'product_price_stock_updated':'product_variant_updated','product',$productId,$commercial?'Prix, stock ou statut d’une version modifié.':'Options ou versions du produit modifiées.');
+            }
             $this->database->commit();
             return $result;
         } catch (Throwable $error) {
