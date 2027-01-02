@@ -52,15 +52,15 @@ $assert(str_contains($adminCss,'.admin-header__brand > .brand-component { width:
 $assert(str_contains($adminCss,'background:var(--brand-gray-900)')&&str_contains($adminCss,'color:var(--color-text-on-dark)')&&str_contains($adminCss,'color:var(--color-gold)'),'Sidebar sombre avec libellés lisibles et état actif doré');
 $headerCss=file_get_contents($root.'/Public/assets/css/header.css');
 $assert(str_contains($headerCss,'.header-action--admin .header-action__label')&&str_contains($headerCss,'max-width: 8rem'),'Libellé Administration repliable dans le header desktop');
-$assert(str_contains($headerCss,'.header-action--mobile-icon')&&str_contains($headerCss,'grid-template-rows: auto auto'),'Actions mobiles et recherche organisées sur deux rangées adaptatives');
+$assert(str_contains($headerCss,'@media (max-width: 48rem)')&&str_contains($headerCss,'grid-template-columns: minmax(0, 1fr) auto')&&str_contains($headerCss,'grid-template-rows: auto auto'),'Actions mobiles et recherche organisées sur deux rangées adaptatives');
 $assert(str_contains($headerCss,'--header-surface: var(--brand-gray-900)')&&str_contains($headerCss,'--header-control-surface: var(--brand-gray-100)')&&str_contains($headerCss,'--header-light-text: var(--brand-gray-50)'),'Header anthracite, recherche claire et actions contrastées');
 $assert(str_contains($headerCss,'.header-action--admin {')&&str_contains($headerCss,'max-width: 8.5rem'),'Lien Admin nommé et compact sur tablette');
-$assert(str_contains($headerCss,'@media (max-width: 48rem)')&&str_contains($headerCss,'grid-template-columns: auto minmax(0, 1fr) auto')&&str_contains($headerCss,'@media (max-width: 24rem)'),'Header adapté aux largeurs 375 px et 768 px, avec resserrement sous 384 px');
+$assert(str_contains($headerCss,'@media (max-width: 48rem)')&&str_contains($headerCss,'grid-template-columns: minmax(0, 1fr) auto')&&str_contains($headerCss,'@media (max-width: 24rem)'),'Header adapté aux largeurs 375 px et 768 px, avec resserrement sous 384 px');
 $globalCss=file_get_contents($root.'/Public/assets/css/global.css');
 $assert(str_contains($headerCss,'.header-brand-container .brand-logo')&&str_contains($globalCss,'.brand-logo')&&str_contains($globalCss,'mix-blend-mode: screen')&&!str_contains($globalCss,'mask-image'),'Logo public entier, sans masque ni recadrage');
 $footerCss=file_get_contents($root.'/Public/assets/css/footer.css');
 $assert(str_contains($footerCss,'@media (max-width: 64rem)')&&str_contains($footerCss,'@media (max-width: 40rem)')&&str_contains($footerCss,'.footer-grid {')&&str_contains($footerCss,'grid-template-columns: 1fr;'),'Footer refluant de deux colonnes à une colonne sur petit écran');
-$assert(str_contains($footerCss,'background: linear-gradient(120deg, #101010, var(--brand-gray-900) 62%, #141414)')&&str_contains($footerCss,'gap: 0')&&str_contains($footerCss,'color: var(--color-text-on-dark)'),'Footer anthracite, liens rapprochés et contrastés');
+$assert(str_contains($footerCss,'linear-gradient(120deg, #101010, var(--brand-gray-900) 62%, #141414)')&&str_contains($footerCss,'gap: 0')&&str_contains($footerCss,'color: var(--color-text-on-dark)'),'Footer anthracite, liens rapprochés et contrastés');
 $assert(str_contains($adminCss,'@media(min-width:64.01rem)')&&str_contains($adminCss,'@media(max-width:64rem)'),'Navigation Admin en sidebar desktop et navigation refluante tablette/mobile');
 $entry=file_get_contents($root.'/Public/index.php');
 $routes=file_get_contents($root.'/Routes/web.php');

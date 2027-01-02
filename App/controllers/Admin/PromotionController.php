@@ -134,8 +134,8 @@ final class PromotionController extends Controller
         $this->render('admin/promotions', $listing + $form + [
             'showForm'=>$showForm,'title'=>'Promotions | Tout y est','adminPage'=>'promotions',
             'promotionFlash'=>is_string($flash)?$flash:null,'promotionError'=>$formError,'fieldErrors'=>$errors,
-            'csrfToken'=>CsrfMiddleware::token(),'pageStyles'=>['/assets/css/admin-promotions.css'],
-            'pageScripts'=>$showForm?['/assets/js/admin-promotions.js']:[],
+            'csrfToken'=>CsrfMiddleware::token(),'pageStyles'=>['/assets/css/admin-promotions.css','/assets/css/select-control.css'],
+            'pageScripts'=>['/assets/js/select-control.js','/assets/js/admin-promotions.js'],
         ], 'admin');
     }
 

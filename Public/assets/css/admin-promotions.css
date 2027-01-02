@@ -37,7 +37,8 @@
 .admin-promotions__notice--success { border-color:var(--color-success); }
 .admin-promotions__notice--error { border-color:var(--color-error); }
 .admin-promotions__notice--info { border-inline-start:4px solid var(--color-gold); background:var(--brand-gray-100); }
-.admin-promotions__filters { display:grid; grid-template-columns:auto minmax(10rem,1fr) auto minmax(10rem,.7fr) auto auto; align-items:center; gap:var(--spacing-sm); margin:var(--spacing-md) 0; }
+.admin-promotions__filters { display:grid; grid-template-columns:minmax(10rem,1fr) minmax(9rem,.7fr) auto auto; align-items:end; gap:var(--spacing-sm); margin:var(--spacing-md) 0; }
+.admin-promotions__filter-field { display:grid; gap:var(--spacing-xs); min-width:0; }
 .admin-promotions__table-wrap { overflow-x:auto; }
 .admin-promotions table { width:100%; border-collapse:collapse; text-align:left; }
 .admin-promotions th,.admin-promotions td { padding:var(--spacing-sm) var(--spacing-md); border-bottom:var(--border); vertical-align:middle; }

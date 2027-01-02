@@ -1,4 +1,5 @@
 (() => {
+  document.querySelectorAll('.admin-promotions__filters [data-select-control]').forEach(select => window.SelectControl?.enhance(select));
   const form = document.getElementById('admin-promotion-form');
   if (!form) return;
   const list = form.querySelector('[data-promotion-products]');
