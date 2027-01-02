@@ -4,6 +4,8 @@
     "type": "project",
     "require": {
         "php": ">=8.1",
-        "phpmailer/phpmailer": "^6.9"
+        "bacon/bacon-qr-code": "^3.0",
+        "phpmailer/phpmailer": "^6.9",
+        "spomky-labs/otphp": "^11.6"
     }
 }

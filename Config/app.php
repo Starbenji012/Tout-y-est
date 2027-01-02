@@ -34,4 +34,6 @@ return [
     'contact_email' => $environment('CONTACT_EMAIL', $environment('MAIL_FROM_ADDRESS')),
     'contact_whatsapp' => $environment('CONTACT_WHATSAPP'),
     'auth_rate_limit_key' => $environment('AUTH_RATE_LIMIT_KEY'),
+    // Base64 strict de 32 octets; obligatoire pour déchiffrer les secrets TOTP.
+    'admin_totp_encryption_key' => $environment('ADMIN_TOTP_ENCRYPTION_KEY'),
 ];

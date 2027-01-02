@@ -77,6 +77,7 @@ require_once dirname(__DIR__) . '/App/models/PaymentMethod.php';
 require_once dirname(__DIR__) . '/App/services/PaymentService.php';
 require_once dirname(__DIR__) . '/App/models/AdminOrderJournal.php';
 require_once dirname(__DIR__) . '/App/services/AdminAccessService.php';
+require_once dirname(__DIR__) . '/App/services/AdminTotpService.php';
 require_once dirname(__DIR__) . '/App/services/AdminActivityLogger.php';
 require_once dirname(__DIR__) . '/App/services/AdminInvitationPolicy.php';
 require_once dirname(__DIR__) . '/App/services/AdminAccountService.php';
@@ -106,6 +107,7 @@ require_once dirname(__DIR__) . '/App/controllers/Admin/ProductController.php';
 require_once dirname(__DIR__) . '/App/services/AdminNavigation.php';
 require_once dirname(__DIR__) . '/App/controllers/Admin/AccessController.php';
 require_once dirname(__DIR__) . '/App/controllers/Admin/AuthorizationController.php';
+require_once dirname(__DIR__) . '/App/controllers/AdminTotpController.php';
 require_once dirname(__DIR__) . '/App/services/CourierAssignmentService.php';
 require_once dirname(__DIR__) . '/App/services/CourierTourService.php';
 require_once dirname(__DIR__) . '/App/controllers/CourierTourController.php';
@@ -199,8 +201,13 @@ $request = new Request();
 $userModel = $database instanceof PDO ? new User($database) : null;
 $authSessionService = $userModel instanceof User ? new \App\Services\AuthSessionService($userModel) : null;
 $authSessionService?->enforceCurrent();
-$adminAccess = new \App\Services\AdminAccessService($userModel);
 $adminActivityLogger = $database instanceof PDO ? new \App\Services\AdminActivityLogger($database) : null;
+$authRateLimitKey = (string) ($appConfig['auth_rate_limit_key'] ?? '');
+$authRateLimitKeyReady = \App\Services\AuthRateLimiter::configurationIsSafe((string) ($appConfig['environment'] ?? 'production'), $authRateLimitKey);
+if ($database instanceof PDO && !$authRateLimitKeyReady) error_log('Authentication rate limiting unavailable: AUTH_RATE_LIMIT_KEY is missing or too short in production.');
+$authRateLimiter = $database instanceof PDO && $authRateLimitKeyReady ? new \App\Services\AuthRateLimiter($database, $authRateLimitKey) : null;
+$adminTotpService = $database instanceof PDO ? new \App\Services\AdminTotpService($database, $authRateLimiter, (string) ($appConfig['admin_totp_encryption_key'] ?? ''), $adminActivityLogger) : null;
+$adminAccess = new \App\Services\AdminAccessService($userModel, $adminTotpService);
 $adminProductReadService = $database instanceof PDO ? new \App\Services\AdminProductReadService($adminAccess,new \App\Models\AdminProductRead($database),$moneyService) : null;
 $productPhotoPreparation = $database instanceof PDO ? new \App\Services\ProductPhotoPreparation($database,$adminAccess,new \App\Services\UploadService()) : null;
 $adminProductWriteService = $database instanceof PDO ? new \App\Services\AdminProductWriteService($database,$adminAccess,new \App\Models\AdminProductWrite($database),$moneyService,$productPhotoPreparation,$adminActivityLogger) : null;
@@ -231,7 +238,8 @@ $passwordResetToken = $database instanceof PDO ? new PasswordResetToken($databas
 $passwordResetService = new PasswordResetService($userModel, $passwordResetToken, $emailSender, $database, null, $authRateLimiter);
 $authService = new AuthService($userModel, $emailVerificationService);
 $loginThrottleService = new LoginThrottleService($authRateLimiter);
-$adminAuthorizationController = new \App\Controllers\Admin\AuthorizationController($request, $adminAccess, $authService, $loginThrottleService);
+$adminAuthorizationController = new \App\Controllers\Admin\AuthorizationController($request, $adminAccess, $authService, $loginThrottleService, $adminTotpService);
+$adminTotpController = new \App\Controllers\AdminTotpController($request, $adminAccess, $adminTotpService, $authService, $userModel);
 $categoryService = new CategoryService($database instanceof PDO ? new Category($database) : null, $productService);
 $cartService = new CartService(
     $productService,
@@ -259,11 +267,11 @@ $orderService = $database instanceof PDO ? new \App\Services\OrderService(
     new \App\Models\OrderItem($database), new \App\Models\Delivery($database), $checkoutService, $moneyService,
 ) : null;
 $paymentService = $database instanceof PDO ? new \App\Services\PaymentService($database, $orderNotificationOutbox) : null;
-$adminOrderService = $database instanceof PDO ? new \App\Services\AdminOrderService($database, new \App\Services\AdminAccessService($userModel), $moneyService, $deliveryWorkflowMode, $orderNotificationOutbox) : null;
+$adminOrderService = $database instanceof PDO ? new \App\Services\AdminOrderService($database, new \App\Services\AdminAccessService($userModel, $adminTotpService), $moneyService, $deliveryWorkflowMode, $orderNotificationOutbox) : null;
 $adminCourierService = $database instanceof PDO ? new \App\Services\AdminCourierService($database,$adminAccess,$deliveryWorkflowMode) : null;
 $adminCategoryService = $database instanceof PDO ? new \App\Services\AdminCategoryService($adminAccess,new \App\Models\AdminCategory($database),$database,$adminActivityLogger) : null;
 $adminPromotionService = $database instanceof PDO ? new \App\Services\AdminPromotionService($database,$adminAccess,new \App\Models\Promotion($database),$adminActivityLogger) : null;
-$adminOrderReadService = $database instanceof PDO ? new \App\Services\AdminOrderReadService(new \App\Services\AdminAccessService($userModel),new \App\Models\AdminOrderRead($database),new \App\Models\OrderItem($database),new \App\Models\Delivery($database),new \App\Models\Payment($database),new \App\Models\AdminOrderJournal($database),$moneyService,$productService,$adminOrderService) : null;
+$adminOrderReadService = $database instanceof PDO ? new \App\Services\AdminOrderReadService(new \App\Services\AdminAccessService($userModel, $adminTotpService),new \App\Models\AdminOrderRead($database),new \App\Models\OrderItem($database),new \App\Models\Delivery($database),new \App\Models\Payment($database),new \App\Models\AdminOrderJournal($database),$moneyService,$productService,$adminOrderService) : null;
 $customerCancellationService=$database instanceof PDO?new \App\Services\CustomerCancellationService($database,$orderNotificationOutbox):null;
 $customerClaimModel=$database instanceof PDO?new \App\Models\CustomerClaim($database):null;
 $customerClaimService=$database instanceof PDO&&$customerClaimModel instanceof \App\Models\CustomerClaim?new \App\Services\CustomerClaimService($database,$customerClaimModel,$orderNotificationOutbox):null;

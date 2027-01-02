@@ -13,6 +13,7 @@ use App\Services\AdminAccessService;
 use App\Services\AdminNavigation;
 use App\Services\AuthService;
 use App\Services\LoginThrottleService;
+use App\Services\AdminTotpService;
 use DomainException;
 use Throwable;
 
@@ -24,6 +25,7 @@ final class AuthorizationController extends Controller
         private readonly AdminAccessService $adminAccess,
         private readonly AuthService $authService,
         private readonly LoginThrottleService $loginThrottle,
+        private readonly ?AdminTotpService $totp = null,
     ) {
     }
 
@@ -146,11 +148,37 @@ final class AuthorizationController extends Controller
                 $this->showFailure(503);
                 return;
             }
+            if ($this->totp === null || !$this->totp->isReady()) {
+                $this->showFailure(503);
+                return;
+            }
             Session::regenerate();
             Session::set('user', $verifiedUser);
+            Session::remove(AdminAccessService::AUTHORIZATION_SESSION_KEY);
+            Session::remove('_admin_totp_challenge');
+            Session::remove('_admin_totp_setup');
             CsrfMiddleware::refresh();
-            $this->adminAccess->authorizeCurrentAdmin($identity['id'], $identity['session_version']);
             $this->loginThrottle->clear($email);
+            $factor = $this->totp->status($identity['id']);
+            if ($factor['enabled']) {
+                Session::set('_admin_totp_challenge', [
+                    'user_id'=>$identity['id'],
+                    'session_version'=>$identity['session_version'],
+                    'admin_access_version'=>$identity['admin_access_version'],
+                    'return_to'=>$returnTo,
+                    'expires_at'=>time()+300,
+                ]);
+                Response::redirect('/administration/totp/verifier');
+            }
+            $setup = $this->totp->beginSetup($identity['id'], 'initial');
+            Session::set('_admin_totp_setup', [
+                'user_id'=>$identity['id'],
+                'return_to'=>$returnTo,
+                'expires_at'=>time()+600,
+                'reason'=>'initial',
+                'fingerprint'=>$setup['fingerprint'],
+            ]);
+            Response::redirect('/administration/totp/configurer');
         } catch (DomainException $error) {
             $this->showFailure($error->getCode());
             return;

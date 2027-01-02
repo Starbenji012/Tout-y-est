@@ -60,6 +60,27 @@ $flashClass=match($flashType??'success'){'warning'=>'admin-alert--warning','erro
                             </td>
                             <td data-label="Créé le (Kinshasa)"><time><?= $e($row['date_creation_label']) ?></time></td>
                             <td data-label="Actions"><div class="admin-security-actions">
+                                <?php if($active): ?>
+                                    <details class="admin-security-totp-confirm">
+                                        <summary class="btn btn-secondary">Réinitialiser la double authentification</summary>
+                                        <div class="admin-security-totp-confirm__panel" role="group" aria-label="Confirmation de la réinitialisation TOTP">
+                                            <h3>Confirmer la réinitialisation</h3>
+                                            <p>Compte concerné : <strong><?= $e(trim($row['prenom'].' '.$row['nom'])) ?></strong>.</p>
+                                            <p>Son application et ses codes de récupération seront invalidés. Il devra configurer un nouveau facteur lors de son prochain accès Admin. Son mot de passe et son accès boutique ne seront pas modifiés.</p>
+                                            <form method="post" action="/admin/administrateurs/totp/reinitialiser">
+                                                <input type="hidden" name="_token" value="<?= $e($csrfToken) ?>">
+                                                <input type="hidden" name="id_utilisateur" value="<?= (int)$row['id_utilisateur'] ?>">
+                                                <label for="admin-totp-reset-code-<?= (int)$row['id_utilisateur'] ?>">Votre code Super Admin (application ou récupération)</label>
+                                                <input id="admin-totp-reset-code-<?= (int)$row['id_utilisateur'] ?>" name="code" type="text" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="Saisissez votre code" required>
+                                                <p>Votre confirmation récente du mot de passe est également requise. Un code invalide ou expiré n’exécutera pas l’action.</p>
+                                                <div class="admin-security-totp-confirm__actions">
+                                                    <button class="btn btn-danger" type="submit">Confirmer la réinitialisation</button>
+                                                    <a class="btn btn-secondary" href="/admin/administrateurs<?= is_string($query??null)&&$query!==''?'?q='.rawurlencode($query):'' ?>">Annuler</a>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    </details>
+                                <?php endif; ?>
                                 <?php if((int)$row['id_utilisateur']!==(int)(\App\Core\Session::get('user')['id']??0)): ?>
                                     <?php if(!empty($row['can_suspend_admin_access'])): ?><a class="btn btn-secondary" href="/admin/administrateurs/acces/suspendre?id=<?= (int)$row['id_utilisateur'] ?>">Suspendre les accès Admin</a>
                                     <?php elseif(!empty($row['can_restore_admin_access'])): ?><form method="post" action="/admin/administrateurs/acces/modifier"><input type="hidden" name="_token" value="<?= $e($csrfToken) ?>"><input type="hidden" name="id_utilisateur" value="<?= (int)$row['id_utilisateur'] ?>"><input type="hidden" name="action" value="restore"><button class="btn btn-secondary" type="submit">Rétablir les accès Admin</button></form>

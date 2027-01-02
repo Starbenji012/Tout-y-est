@@ -250,6 +250,18 @@
 .admin-security-actions { display:flex; flex-wrap:wrap; gap:var(--spacing-xs); }
 .admin-security-actions form { margin:0; }
 .admin-security-actions .btn { min-height:2.5rem; padding:.4rem .7rem; white-space:normal; }
+.admin-security-totp-confirm { flex:1 1 100%; min-width:0; }
+.admin-security-totp-confirm > summary { display:inline-flex; align-items:center; justify-content:center; cursor:pointer; list-style:none; }
+.admin-security-totp-confirm > summary::-webkit-details-marker { display:none; }
+.admin-security-totp-confirm__panel { display:grid; gap:var(--spacing-sm); width:min(100%,28rem); margin-top:var(--spacing-sm); padding:var(--spacing-md); border:var(--border); border-radius:var(--radius-card); background:var(--color-surface-raised); box-shadow:var(--shadow-small); }
+.admin-security-totp-confirm__panel h3,.admin-security-totp-confirm__panel p { margin:0; }
+.admin-security-totp-confirm__panel h3 { color:var(--color-heading); font-size:1.05rem; }
+.admin-security-totp-confirm__panel form { display:grid; gap:var(--spacing-sm); min-width:0; }
+.admin-security-totp-confirm__panel label { display:grid; gap:var(--spacing-xs); }
+.admin-security-totp-confirm__panel input { width:100%; min-width:0; }
+.admin-security-totp-confirm__panel form > p { color:var(--color-text-muted); font-size:var(--font-size-sm); }
+.admin-security-totp-confirm__actions { display:flex; flex-wrap:wrap; gap:var(--spacing-sm); }
+.admin-security-totp-confirm__actions > * { flex:1 1 10rem; justify-content:center; text-align:center; }
 .admin-security-status { display:inline-flex; width:max-content; max-width:100%; padding:.2rem .55rem; border-radius:999px; background:var(--brand-gray-200); line-height:1.35; }
 .admin-security-status.is-active { color:var(--color-success); background:color-mix(in srgb,var(--color-success) 12%,var(--brand-gray-100)); }
 .admin-security-status.is-warning { color:var(--color-text); background:color-mix(in srgb,var(--color-gold) 24%,var(--brand-gray-100)); }
@@ -303,4 +315,8 @@
  .admin-security-actions { grid-column:1/-1; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); align-items:stretch; }
  .admin-security-actions form { min-width:0; }
  .admin-security-actions .btn { width:100%; min-height:2.75rem; }
+ .admin-security-totp-confirm { width:100%; }
+ .admin-security-totp-confirm > summary { width:100%; }
+ .admin-security-totp-confirm__panel { width:100%; padding:var(--spacing-sm); }
+ .admin-security-totp-confirm__actions { display:grid; grid-template-columns:1fr; }
 }

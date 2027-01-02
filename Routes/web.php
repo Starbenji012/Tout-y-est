@@ -53,6 +53,15 @@ $adminPromotionController = new \App\Controllers\Admin\PromotionController($admi
 $adminProductController = new \App\Controllers\Admin\ProductController($adminProductReadService,$request,$adminProductWriteService,$adminProductImageService??null,$adminProductVariantService??null,$productPhotoPreparation??null);
 return [
     '/administration/acces' => [$adminAuthorizationController, 'index'],
+    '/administration/totp/configurer' => [$adminTotpController, 'setup'],
+    '/administration/totp/recommencer' => [$adminTotpController, 'restartSetup'],
+    '/administration/totp/verifier' => [$adminTotpController, 'challenge'],
+    '/administration/totp/codes-confirmer' => [$adminTotpController, 'acknowledgeRecoveryCodes'],
+    '/admin/securite/totp' => [$adminTotpController, 'settings'],
+    '/admin/securite/totp/autoriser' => [$adminTotpController, 'authorizeSettings'],
+    '/admin/securite/totp/codes' => [$adminTotpController, 'regenerate'],
+    '/admin/securite/totp/changer' => [$adminTotpController, 'rotate'],
+    '/admin/administrateurs/totp/reinitialiser' => [$adminTotpController, 'resetTarget'],
     '/administration/quitter' => [$adminAuthorizationController, 'leave'],
     '/admin/produits' => [$adminProductController,'index'],
     '/admin/produit/ajouter' => [$adminProductController,'create'],

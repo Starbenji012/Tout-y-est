@@ -12,8 +12,10 @@ final class AdminAccessService
     public const AUTHORIZATION_SESSION_KEY = '_admin_authorization';
     public const AUTHORIZATION_IDLE_SECONDS = 900;
     public const SENSITIVE_REAUTH_SECONDS = 300;
+    public const TOTP_SETTINGS_PROOF_KEY = '_admin_totp_settings_authorization';
+    public const TOTP_SETTINGS_PROOF_SECONDS = 300;
 
-    public function __construct(private readonly ?User $users) {}
+    public function __construct(private readonly ?User $users, private readonly ?AdminTotpService $totp = null) {}
 
     /** Centralise les rÃ´les d'administration; le futur Super Admin pourra Ãªtre ajoutÃ© ici. */
     public static function isAdministrativeRole(string $role): bool
@@ -53,7 +55,19 @@ final class AdminAccessService
             && ($now - $lastActivity) < self::AUTHORIZATION_IDLE_SECONDS;
         if (!$isCurrent) {
             Session::remove(self::AUTHORIZATION_SESSION_KEY);
+            Session::remove(self::TOTP_SETTINGS_PROOF_KEY);
             throw new DomainException('Une confirmation du mot de passe est nécessaire pour accéder à l’administration.', 428);
+        }
+
+        if ($this->totp !== null) {
+            $factor = $this->totp->status($identity['id']);
+            $factorVersion = (int) ($authorization['factor_version'] ?? 0);
+            $factorVerifiedAt = (int) ($authorization['totp_verified_at'] ?? 0);
+            if (!$factor['enabled'] || $factorVersion !== $factor['version'] || $factorVerifiedAt < 1 || $factorVerifiedAt > $now) {
+                Session::remove(self::AUTHORIZATION_SESSION_KEY);
+                Session::remove(self::TOTP_SETTINGS_PROOF_KEY);
+                throw new DomainException($factor['enabled'] ? 'Confirmez votre code de double authentification.' : 'Configurez la double authentification avant d’accéder à l’administration.', 428);
+            }
         }
 
         // L'expiration est glissante : toute activité sur une route Admin la renouvelle.
@@ -63,6 +77,8 @@ final class AdminAccessService
             'admin_access_version' => $identity['admin_access_version'],
             'last_activity' => $now,
             'reauthenticated_at' => is_array($authorization) ? (int)($authorization['reauthenticated_at'] ?? 0) : 0,
+            'factor_version' => is_array($authorization) ? (int)($authorization['factor_version'] ?? 0) : 0,
+            'totp_verified_at' => is_array($authorization) ? (int)($authorization['totp_verified_at'] ?? 0) : 0,
         ]);
         return $identity['id'];
     }
@@ -130,13 +146,72 @@ final class AdminAccessService
         if ($identity['id'] !== $expectedUserId || $identity['session_version'] !== $expectedVersion) {
             throw new DomainException('La session a changé. Recommencez la confirmation.', 409);
         }
+        $factorVersion = 0;
+        $factorVerifiedAt = 0;
+        if ($this->totp !== null) {
+            $factor = $this->totp->status($identity['id']);
+            $proof = Session::get('_admin_totp_proof');
+            if (!$factor['enabled'] || !is_array($proof)
+                || (int) ($proof['user_id'] ?? 0) !== $identity['id']
+                || (int) ($proof['factor_version'] ?? 0) !== $factor['version']
+                || (int) ($proof['expires_at'] ?? 0) <= time()) {
+                throw new DomainException('Un code de double authentification valide est nécessaire.', 428);
+            }
+            $factorVersion = $factor['version'];
+            $factorVerifiedAt = (int) $proof['verified_at'];
+            Session::remove('_admin_totp_proof');
+        }
         Session::set(self::AUTHORIZATION_SESSION_KEY, [
             'user_id' => $identity['id'],
             'session_version' => $identity['session_version'],
             'admin_access_version' => $identity['admin_access_version'],
             'last_activity' => time(),
             'reauthenticated_at' => time(),
+            'factor_version' => $factorVersion,
+            'totp_verified_at' => $factorVerifiedAt,
         ]);
+        Session::remove(self::TOTP_SETTINGS_PROOF_KEY);
+    }
+
+    /** Short-lived, server-session proof issued only after a consumed TOTP/recovery code. */
+    public function markTotpProof(int $userId): void
+    {
+        if ($this->totp === null) return;
+        $factor = $this->totp->status($userId);
+        if (!$factor['enabled']) throw new DomainException('La double authentification n’est pas activée.', 428);
+        Session::set('_admin_totp_proof', ['user_id' => $userId, 'factor_version' => $factor['version'], 'verified_at' => time(), 'expires_at' => time() + 60]);
+    }
+
+    /** A settings step-up is separate from the five-minute proof for sensitive operations. */
+    public function markTotpSettingsProof(array $identity, int $factorVersion, ?int $now = null): void
+    {
+        $now ??= time();
+        Session::set(self::TOTP_SETTINGS_PROOF_KEY, [
+            'user_id' => (int) $identity['id'],
+            'session_version' => (int) $identity['session_version'],
+            'admin_access_version' => (int) $identity['admin_access_version'],
+            'factor_version' => $factorVersion,
+            'verified_at' => $now,
+            'expires_at' => $now + self::TOTP_SETTINGS_PROOF_SECONDS,
+        ]);
+    }
+
+    /** Rejects stale proofs after account/session/factor changes and never extends the five-minute window. */
+    public function hasRecentTotpSettingsProof(array $identity, int $factorVersion, ?int $now = null): bool
+    {
+        $now ??= time();
+        $proof = Session::get(self::TOTP_SETTINGS_PROOF_KEY);
+        $verifiedAt = is_array($proof) ? (int) ($proof['verified_at'] ?? 0) : 0;
+        $expiresAt = is_array($proof) ? (int) ($proof['expires_at'] ?? 0) : 0;
+        $valid = is_array($proof)
+            && (int) ($proof['user_id'] ?? 0) === (int) $identity['id']
+            && (int) ($proof['session_version'] ?? 0) === (int) $identity['session_version']
+            && (int) ($proof['admin_access_version'] ?? 0) === (int) $identity['admin_access_version']
+            && (int) ($proof['factor_version'] ?? 0) === $factorVersion
+            && $verifiedAt > 0 && $verifiedAt <= $now
+            && $expiresAt > $now && $expiresAt <= $verifiedAt + self::TOTP_SETTINGS_PROOF_SECONDS;
+        if (!$valid) Session::remove(self::TOTP_SETTINGS_PROOF_KEY);
+        return $valid;
     }
 
     /** Les opérations sensibles exigent une confirmation récente du mot de passe, en plus du rôle revérifié en BDD. */
@@ -158,9 +233,22 @@ final class AdminAccessService
         return $id;
     }
 
+    public function requireRecentAdminReauthentication(): int
+    {
+        $id = $this->requireCurrentAdmin();
+        $authorization = Session::get(self::AUTHORIZATION_SESSION_KEY);
+        $verifiedAt = is_array($authorization) ? (int) ($authorization['reauthenticated_at'] ?? 0) : 0;
+        $now = time();
+        if ($verifiedAt < 1 || $verifiedAt > $now || ($now - $verifiedAt) >= self::SENSITIVE_REAUTH_SECONDS) {
+            throw new DomainException('Confirmez à nouveau votre mot de passe et votre code de double authentification.', 428);
+        }
+        return $id;
+    }
+
     /** Retire le privilège de navigation Admin sans toucher à la session client. */
     public function revokeCurrentAdminAuthorization(): void
     {
         Session::remove(self::AUTHORIZATION_SESSION_KEY);
+        Session::remove(self::TOTP_SETTINGS_PROOF_KEY);
     }
 }

@@ -4,6 +4,14 @@ declare(strict_types=1);
 
 // Parcours HTTP réel confiné à une base jetable et au serveur loopback du test.
 $root = dirname(__DIR__, 2);
+require_once $root . '/vendor/autoload.php';
+spl_autoload_register(static function (string $class) use ($root): void {
+    if (!str_starts_with($class, 'App\\')) return;
+    $parts = explode('\\', substr($class, 4));
+    $parts[0] = strtolower($parts[0]);
+    $file = $root . '/App/' . implode('/', $parts) . '.php';
+    if (is_file($file)) require_once $file;
+});
 $config = require $root . '/Config/database.php';
 if (($config['database'] ?? '') !== 'tout_y_est' || !in_array($config['host'] ?? '', ['localhost', '127.0.0.1', '::1'], true)) {
     throw new RuntimeException('Configuration MariaDB locale attendue.');
@@ -21,6 +29,8 @@ if (!mkdir($temporary, 0700)) throw new RuntimeException('Dossier temporaire HTT
 $server = null;
 $pipes = [];
 $key = bin2hex(random_bytes(32));
+$authRateKey = bin2hex(random_bytes(32));
+$totpKey = base64_encode(random_bytes(32));
 $assert = static function (bool $condition, string $message): void {
     if (!$condition) throw new RuntimeException($message);
 };
@@ -39,6 +49,11 @@ try {
     );
     $insert->execute([1, 'TEST', 'Admin', 'admin@example.invalid', password_hash('AdminPass1', PASSWORD_DEFAULT), 'admin', 'actif']);
     $insert->execute([2, 'TEST', 'Client', 'client@example.invalid', password_hash('ClientPass1', PASSWORD_DEFAULT), 'client', 'actif']);
+    $fixtureTotp = new App\Services\AdminTotpService($isolatedDatabase, new App\Services\AuthRateLimiter($isolatedDatabase, $authRateKey), $totpKey, new App\Services\AdminActivityLogger($isolatedDatabase));
+    $fixtureSetup = $fixtureTotp->beginSetup(1, 'initial');
+    $fixtureStep = max(0, intdiv(time(), 30) - 1);
+    $fixtureCode = OTPHP\TOTP::create($fixtureSetup['secret'], 30, 'sha1', 6, 0, new OTPHP\InternalClock())->at($fixtureStep * 30);
+    $fixtureTotp->completeSetup(1, $fixtureCode, '127.0.0.1', 1, 'admin', $fixtureSetup['fingerprint']);
 
     $routerTemplate = <<<'PHP'
 <?php
@@ -48,7 +63,8 @@ $databaseName = __DATABASE__;
 $temporary = __TEMPORARY__;
 putenv('DB_DATABASE=' . $databaseName);
 putenv('APP_ENV=development');
-putenv('AUTH_RATE_LIMIT_KEY=' . bin2hex(random_bytes(32)));
+putenv('AUTH_RATE_LIMIT_KEY=' . __AUTH_RATE_KEY__);
+putenv('ADMIN_TOTP_ENCRYPTION_KEY=' . __TOTP_KEY__);
 putenv('MAIL_TRANSPORT=disabled');
 ini_set('session.save_path', $temporary);
 spl_autoload_register(static function (string $class) use ($root): void {
@@ -73,8 +89,8 @@ if (is_file($root . '/Public' . parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_UR
 require $root . '/Public/index.php';
 PHP;
     $router = str_replace(
-        ['__ROOT__', '__KEY__', '__DATABASE__', '__TEMPORARY__'],
-        [var_export($root, true), var_export($key, true), var_export($databaseName, true), var_export($temporary, true)],
+        ['__ROOT__', '__KEY__', '__DATABASE__', '__TEMPORARY__', '__AUTH_RATE_KEY__', '__TOTP_KEY__'],
+        [var_export($root, true), var_export($key, true), var_export($databaseName, true), var_export($temporary, true), var_export($authRateKey, true), var_export($totpKey, true)],
         $routerTemplate,
     );
     file_put_contents($temporary . '/router.php', $router);
@@ -90,7 +106,8 @@ PHP;
     $environment['DB_PASSWORD'] = (string) $config['password'];
     $environment['DB_DATABASE'] = $databaseName;
     $environment['APP_ENV'] = 'development';
-    $environment['AUTH_RATE_LIMIT_KEY'] = bin2hex(random_bytes(32));
+    $environment['AUTH_RATE_LIMIT_KEY'] = $authRateKey;
+    $environment['ADMIN_TOTP_ENCRYPTION_KEY'] = $totpKey;
     $environment['MAIL_TRANSPORT'] = 'disabled';
     $server = proc_open(
         [PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', $root . '/Public', $temporary . '/router.php'],
@@ -132,6 +149,13 @@ PHP;
         $assert($hasToken, 'Jeton CSRF absent du formulaire HTTP. ' . substr(trim(strip_tags($html)), 0, 220));
         return html_entity_decode($match[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
     };
+    $nextTotpCode = static function () use ($isolatedDatabase, $fixtureSetup): string {
+        $query = $isolatedDatabase->query('SELECT last_used_timestep FROM admin_totp WHERE id_utilisateur=1');
+        $lastStep = (int) $query->fetchColumn();
+        $step = max(intdiv(time(), 30), $lastStep + 1);
+        while ($step > intdiv(time(), 30) + 1) usleep(250000);
+        return OTPHP\TOTP::create($fixtureSetup['secret'], 30, 'sha1', 6, 0, new OTPHP\InternalClock())->at($step * 30);
+    };
 
     $client = $newSession();
     [$status, $loginHtml] = $client('/connexion');
@@ -156,7 +180,10 @@ PHP;
     [$status, $wrongHtml] = $admin('/administration/acces', 'POST', ['_token' => $reauthToken, 'password' => 'Incorrecte1', 'return_to' => '/admin/commandes']);
     $assert($status === 422 && str_contains($wrongHtml, 'ne correspond pas'), 'Mot de passe incorrect non refusé par la réauthentification HTTP.');
     [$status, , $location] = $admin('/administration/acces', 'POST', ['_token' => $reauthToken, 'password' => 'AdminPass1', 'return_to' => '/admin/commandes']);
-    $assert($status === 303 && $location === '/admin/commandes', 'Mot de passe correct non accepté en réauthentification HTTP.');
+    $assert($status === 303 && $location === '/administration/totp/verifier', 'Mot de passe correct sans passage au challenge TOTP HTTP.');
+    [$status, $challengeHtml] = $admin('/administration/totp/verifier');
+    [$status, , $location] = $admin('/administration/totp/verifier', 'POST', ['_token' => $tokenFrom($challengeHtml), 'code' => $nextTotpCode()]);
+    $assert($status === 303 && $location === '/admin/commandes', 'Mot de passe et second facteur corrects non acceptés en réauthentification HTTP.');
     [$status, , $location] = $admin('/admin/commandes');
     $assert($status === 200, 'Admin réauthentifié ne peut pas accéder aux opérations protégées.');
 
@@ -169,7 +196,10 @@ PHP;
     [$status, $reauthHtml] = $admin('/administration/acces?return=%2Fadmin%2Fcommandes');
     $reauthToken = $tokenFrom($reauthHtml);
     [$status, , $location] = $admin('/administration/acces', 'POST', ['_token' => $reauthToken, 'password' => 'AdminPass1', 'return_to' => '/admin/commandes']);
-    $assert($status === 303 && $location === '/admin/commandes', 'Réauthentification après expiration refusée.');
+    $assert($status === 303 && $location === '/administration/totp/verifier', 'Réauthentification après expiration n’a pas demandé le TOTP.');
+    [$status, $challengeHtml] = $admin('/administration/totp/verifier');
+    [$status, , $location] = $admin('/administration/totp/verifier', 'POST', ['_token' => $tokenFrom($challengeHtml), 'code' => $nextTotpCode()]);
+    $assert($status === 303 && $location === '/admin/commandes', 'Réauthentification complète après expiration refusée.');
 
     [$status, $adminHtml] = $admin('/admin/commandes');
     $assert($status === 200, 'Page Admin absente avant action Quitter.');

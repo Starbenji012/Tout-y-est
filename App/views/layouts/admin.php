@@ -33,6 +33,7 @@
                 <a href="/admin/categories"<?= ($adminPage ?? '') === 'categories' ? ' aria-current="page"' : '' ?>><i data-lucide="tags" aria-hidden="true"></i><span>Catégories</span></a>
                 <a href="/admin/promotions"<?= ($adminPage ?? '') === 'promotions' ? ' aria-current="page"' : '' ?>><i data-lucide="badge-percent" aria-hidden="true"></i><span>Promotions</span></a>
                 <a href="/admin/reclamations"<?= ($adminPage ?? '') === 'claims' ? ' aria-current="page"' : '' ?>><i data-lucide="message-square-warning" aria-hidden="true"></i><span>Réclamations</span></a>
+                <a href="/admin/securite/totp"<?= ($adminPage ?? '') === 'security' ? ' aria-current="page"' : '' ?>><i data-lucide="shield-check" aria-hidden="true"></i><span>Double authentification</span></a>
                 <?php if ($adminIsSuper): ?>
                 <a href="/admin/administrateurs"<?= ($adminPage ?? '') === 'administrators' ? ' aria-current="page"' : '' ?>><i data-lucide="users-round" aria-hidden="true"></i><span>Administrateurs</span></a>
                 <a href="/admin/journal-activite"<?= ($adminPage ?? '') === 'activity' ? ' aria-current="page"' : '' ?>><i data-lucide="scroll-text" aria-hidden="true"></i><span>Journal d’activité</span></a>
